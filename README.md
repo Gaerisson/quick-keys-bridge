@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="web/logo.svg" width="112" height="112" alt="Logo Quick Keys Bridge">
+  <img src="web/logo.svg" width="144" height="144" alt="Un ampli Denon et un Xencelabs Quick Keys reliés par une onde audio">
 </p>
 
 <h1 align="center">Quick Keys Bridge</h1>
