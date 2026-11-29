@@ -1,0 +1,17 @@
+services:
+  quick-keys:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      WEB_PASSWORD: ${WEB_PASSWORD:-}
+      QUICK_KEYS_HID: "0"
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
+    volumes:
+      - settings:/data
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  settings:

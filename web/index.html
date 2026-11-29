@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131713">
+  <title>Quick Keys Bridge</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="header">
+    <div class="shell header-inner">
+      <a class="brand" href="#audio"><img class="brand-icon" src="/logo.svg" alt=""> Quick Keys Bridge</a>
+      <nav aria-label="Navigation principale"><a href="#audio">Audio</a><a href="#remote">Quick Keys</a><a href="#settings">Configuration</a></nav>
+      <div class="connections" aria-label="Connexions">
+        <span id="denon-status" class="badge">Denon · chargement</span>
+        <span id="device-status" class="badge">Quick Keys · chargement</span>
+      </div>
+    </div>
+  </header>
+  <main class="shell">
+    <section id="audio" aria-labelledby="audio-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">Denon AVR-X2800H</p><h1 id="audio-title">Contrôle audio</h1></div>
+        <p id="receiver-message" class="message" role="status"></p>
+      </div>
+      <div class="audio-layout">
+        <article class="panel gain">
+          <h2>Niveau du subwoofer</h2>
+          <div class="reading"><span id="sub">—</span><span class="unit" id="sub-unit">dB</span></div>
+          <div class="gain-scale">
+            <meter id="sub-meter" aria-label="Niveau du subwoofer" min="-12" max="12" low="-12" high="12" optimum="0" hidden></meter>
+            <div class="scale-ticks" id="scale-ticks" aria-hidden="true"><span>−12</span><span>−6</span><span>0</span><span>+6</span><span>+12</span></div>
+          </div>
+          <dl class="volume"><div><dt>Volume principal</dt><dd id="volume">—</dd></div><div><dt>Centrale · cette source</dt><dd id="center">—</dd></div></dl>
+        </article>
+        <div class="panel signal-panel">
+          <dl class="metadata">
+            <div><dt>Source</dt><dd id="source">—</dd></div>
+            <div><dt>Format</dt><dd id="signal">—</dd></div>
+            <div><dt>Mode son</dt><dd id="sound">—</dd></div>
+          </dl>
+          <div class="channel-layout">
+            <div class="channel-card">
+              <div class="channel-title"><h2>Signal d’entrée</h2><span id="input-count" class="count"></span></div>
+              <div id="input-map" class="matrix">Indisponible</div>
+            </div>
+            <div class="channel-card">
+              <div class="channel-title"><h2>Enceintes actives</h2><span id="output-count" class="count"></span></div>
+              <div id="output-map" class="matrix">Indisponible</div>
+            </div>
+          </div>
+          <details class="shortcuts"><summary>Niveaux par canal</summary><dl id="channel-levels" class="metadata"></dl></details>
+        </div>
+      </div>
+    </section>
+    <section id="remote" aria-labelledby="device-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">Xencelabs</p><h2 id="device-title">Quick Keys</h2></div>
+        <p id="device-message" class="message" role="status"></p>
+      </div>
+      <div class="panel remote-panel">
+        <div class="device" id="device-display">
+          <div class="dial" aria-hidden="true"><div class="dial-cap"></div></div>
+          <div class="device-front"><div class="oled" aria-label="Libellés de l’écran OLED" id="oled"></div></div>
+        </div>
+        <div class="display-controls">
+          <h3>Écran OLED</h3>
+          <div id="display-selector" class="segmented" role="group" aria-label="Page de l’écran OLED">
+            <button type="button" data-page="shortcuts" aria-pressed="true">Touches</button>
+            <button type="button" data-page="audio" aria-pressed="false">Audio</button>
+            <button type="button" data-page="sources" aria-pressed="false">Sources</button>
+            <button type="button" data-page="input" aria-pressed="false">Entrée</button>
+            <button type="button" data-page="speakers" aria-pressed="false">Sortie</button>
+            <button type="button" data-page="sound" aria-pressed="false">Mode son</button>
+            <button type="button" data-page="levels" aria-pressed="false">Niveaux</button>
+          </div>
+          <p class="muted" id="page-hint">Le bouton <kbd>Set</kbd> fait défiler les pages.</p>
+          <h3 class="dial-title">Molette</h3>
+          <div id="dial-selector" class="segmented" role="group" aria-label="Réglage de la molette">
+            <button type="button" data-dial="sub" aria-pressed="true">Subwoofer</button>
+            <button type="button" data-dial="main" aria-pressed="false">Principal</button>
+            <button type="button" data-dial="center" aria-pressed="false">Centrale</button>
+          </div>
+          <p class="muted">Clique sur la molette pour passer au réglage suivant.</p>
+          <p id="display-result" class="message" role="status"></p>
+        </div>
+      </div>
+    </section>
+    <form id="settings" aria-labelledby="settings-title">
+      <div class="section-heading"><h2 id="settings-title">Configuration</h2></div>
+      <div class="panel settings-panel">
+        <h3>Ampli et molette</h3>
+        <div class="fields">
+          <label class="url">Adresse de l’ampli<input name="url" type="url" placeholder="http://denon.local:11080" required></label>
+          <label>Libellé OLED<input name="label" maxlength="8" value="SUB"></label>
+          <label>Pas de la molette<select name="step"><option value="0.5">0,5 dB</option><option value="1">1 dB</option><option value="2">2 dB</option></select></label>
+          <label>Affichage du volume<select name="display"><option value="native">Échelle du Denon</option><option value="percent">Pourcentage</option></select></label>
+          <label>Couleur au niveau moyen<input name="color" type="color" value="#4ed9a7"></label>
+          <label>Orientation OLED<select name="rotation"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+          <label class="check"><input name="levelColors" type="checkbox" checked> Couleur selon le niveau du sub</label>
+          <label class="check"><input name="invert" type="checkbox"> Inverser la molette</label>
+        </div>
+        <details class="shortcuts" open>
+          <summary>Sources favorites <span>dans l’ordre des touches</span></summary>
+          <div id="favorites" class="buttons"></div>
+        </details>
+        <details class="shortcuts" open>
+          <summary>Raccourcis <span>8 touches</span></summary>
+          <div id="buttons" class="buttons"></div>
+        </details>
+        <div class="save"><button type="submit" disabled>Enregistrer les réglages</button><p id="result" role="status"></p></div>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Quick Keys Bridge</title>
+  <rect x="3" y="3" width="122" height="122" rx="27" fill="#1b241b" stroke="#475746" stroke-width="4"/>
+  <circle cx="56" cy="57" r="29" fill="none" stroke="#cdef97" stroke-width="9"/>
+  <path d="M57 75h13l17 18h15" fill="none" stroke="#cdef97" stroke-linecap="round" stroke-linejoin="round" stroke-width="9"/>
+  <path d="M45 57h7l5-10 6 19 5-9h6" fill="none" stroke="#f2f7e7" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+  <circle cx="102" cy="93" r="5" fill="#f2f7e7"/>
+</svg>

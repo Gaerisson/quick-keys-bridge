@@ -1,0 +1,282 @@
+const byId = (id) => document.getElementById(id);
+const form = byId('settings');
+const save = form.querySelector('button[type=submit]');
+const displayButtons = [...byId('display-selector').querySelectorAll('button')];
+const dialButtons = [...byId('dial-selector').querySelectorAll('button')];
+const writeHeaders = { 'Content-Type': 'application/json', 'X-Quick-Keys': 'config' };
+const rows = [];
+const actions = Object.entries({ none: 'Aucune', dial_sub: 'Molette · subwoofer', dial_main: 'Molette · volume principal', dial_center: 'Molette · centrale', sound_menu: 'Ouvrir les modes son', source_menu: 'Afficher les sources favorites', show_audio: 'Afficher le signal et les enceintes', show_levels: 'Afficher les niveaux par canal', mute: 'Basculer la sourdine', power: 'Allumer / mettre en veille', show_input: 'Afficher le signal entrant', show_speakers: 'Afficher les enceintes', source: 'Choisir une source', power_on: 'Allumer', standby: 'Mettre en veille' });
+const defaultActions = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'source_menu', 'show_audio', 'mute', 'power'];
+const favoriteRows = [];
+let currentSources = [];
+let sourceSignature;
+const levelText = (value) => value.toLocaleString('fr-FR').replace('-', '−');
+const relativePercent = (value, min, max) => Math.max(0, Math.min(100, Math.round(100 * (value - min) / (max - min))));
+const labels = { unconfigured: 'à configurer', connecting: 'connexion', ready: 'connecté', standby: 'en veille', searching: 'en attente', disabled: 'USB désactivé', error: 'erreur' };
+const positions = ['FHL', 'LFE', 'CH', 'EXT', 'FHR', 'FWL', 'FL', 'C', 'FR', 'FWR', 'SHL', 'SL', 'TS', 'SR', 'SHR', '', 'SBL', 'SB', 'SBR', ''];
+
+function el(tag, text) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function field(text, input) {
+  const label = el('label', text);
+  label.append(input);
+  return label;
+}
+
+for (let index = 0; index < 7; index++) {
+  const row = el('fieldset');
+  row.append(el('legend', `Touche ${index + 2}`));
+  const input = el('select');
+  const label = el('input');
+  label.maxLength = 8;
+  row.append(field('Entrée du Denon', input), field('Libellé OLED', label));
+  byId('favorites').append(row);
+  favoriteRows.push({ input, label });
+}
+
+function populateSources(selected) {
+  const options = new Map(currentSources.map(source => [String(source.index), source.name]));
+  for (const index of selected) {
+    if (index && !options.has(index)) options.set(index, ({ 4: 'PC', 6: 'TV Audio' }[index] ?? `Source ${index}`));
+  }
+  for (const [position, { input }] of favoriteRows.entries()) {
+    input.replaceChildren(new Option('Aucune', ''), ...[...options].map(([index, name]) => new Option(name, index)));
+    input.value = selected[position] ?? '';
+  }
+}
+
+function syncSources(sources) {
+  const available = sources ?? [];
+  const signature = JSON.stringify(available.map(({ index, name }) => [index, name]));
+  if (sourceSignature === signature) return;
+  sourceSignature = signature;
+  currentSources = available;
+  populateSources(favoriteRows.map(row => row.input.value));
+}
+
+for (let index = 0; index < 8; index++) {
+  const row = el('fieldset');
+  row.append(el('legend', `Touche ${index + 1}`));
+  const action = el('select');
+  for (const [value, text] of actions) action.add(new Option(text, value));
+  action.value = defaultActions[index];
+  const label = el('input');
+  label.maxLength = 8;
+  const source = el('input');
+  source.type = 'number';
+  source.min = '1';
+  source.max = '99';
+  source.placeholder = '1 CBL/SAT · 4 PC · 6 TV Audio';
+  const sourceField = field('Index Denon de la source', source);
+  const updateSource = () => {
+    sourceField.hidden = action.value !== 'source';
+    source.disabled = sourceField.hidden;
+    source.required = !sourceField.hidden;
+  };
+  action.addEventListener('change', updateSource);
+  row.append(field('Action', action), field('Libellé OLED', label), sourceField);
+  byId('buttons').append(row);
+  rows.push({ action, label, source, updateSource });
+  updateSource();
+}
+
+async function api(path, options) {
+  const response = await fetch(new URL(`/api/${path}`, window.location.origin), options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'La WebUI ne répond pas.');
+  return data;
+}
+
+function statusBadge(id, device, status) {
+  const badge = byId(id);
+  badge.dataset.state = status.state;
+  badge.textContent = `${device} · ${labels[status.state] ?? status.state}`;
+}
+
+function channelMatrix(id, channels, order, placeholder) {
+  const matrix = byId(id);
+  const signature = JSON.stringify([channels, placeholder]);
+  if (matrix.dataset.signature === signature) return;
+  matrix.dataset.signature = signature;
+  matrix.replaceChildren();
+  if (!channels?.length) {
+    matrix.append(el('p', placeholder));
+    return;
+  }
+  const lookup = new Map(channels.map((entry) => [entry.label, entry.active]));
+  const count = [...order].findLastIndex((name) => lookup.has(name));
+  for (const name of [...order.slice(0, count + 1), ...lookup.keys()].filter((name, index) => index <= count || !order.includes(name))) {
+    const present = lookup.has(name);
+    const tile = el('span', present ? name : '');
+    tile.className = `channel ${present ? (lookup.get(name) ? 'on' : 'off') : 'blank'}`;
+    if (present) tile.setAttribute('aria-label', `${name}, ${lookup.get(name) ? 'actif' : 'inactif'}`);
+    matrix.append(tile);
+  }
+}
+
+function updateCount(id, channels, layout) {
+  const active = channels?.filter((channel) => channel.active).length;
+  byId(id).textContent = active == null ? '' : [layout, `${active} ${active === 1 ? 'actif' : 'actifs'}`].filter(Boolean).join(' · ');
+}
+
+function showLevels(levels) {
+  const list = byId('channel-levels');
+  const signature = JSON.stringify(levels);
+  if (list.dataset.signature === signature) return;
+  list.dataset.signature = signature;
+  list.replaceChildren(...levels.map(({ label, value }) => {
+    const item = el('div');
+    item.append(el('dt', label), el('dd', `${value > 0 ? '+' : ''}${levelText(value)} dB`));
+    return item;
+  }));
+  if (!levels.length) list.append(el('dd', 'Indisponible pour cette source'));
+}
+
+function showFrame(frame) {
+  const oled = byId('oled');
+  const overlay = frame.overlay?.expires > Date.now() ? frame.overlay.text : '';
+  const signature = JSON.stringify([frame.page, frame.dial, frame.labels, frame.color, frame.rotation, overlay]);
+  if (oled.dataset.signature === signature) return;
+  oled.dataset.signature = signature;
+  byId('device-display').style.setProperty('--ring-color', frame.color);
+  byId('device-display').dataset.rotation = frame.rotation ?? 0;
+  for (const button of displayButtons) button.setAttribute('aria-pressed', String(button.dataset.page === frame.page));
+  for (const button of dialButtons) button.setAttribute('aria-pressed', String(button.dataset.dial === frame.dial));
+  byId('page-hint').textContent = frame.page === 'sound'
+    ? 'Tourne la molette pour parcourir les modes, puis clique pour appliquer.'
+    : frame.page === 'sources' ? 'Appuie sur la touche en face de l’entrée pour la sélectionner.'
+      : frame.page === 'audio' ? 'IN indique les canaux reçus. OUT indique les enceintes utilisées par le Denon.'
+        : frame.page === 'levels' ? 'Corrections en dB enregistrées pour la source active.'
+        : 'Le bouton Set fait défiler les pages. Retour ramène aux raccourcis.';
+  if (overlay) {
+    const text = el('span', overlay);
+    text.className = 'overlay';
+    oled.replaceChildren(text);
+  } else {
+    oled.replaceChildren(...Array.from({ length: 8 }, (_, i) => el('span', frame.labels[i] || '')));
+  }
+}
+
+for (const button of [...displayButtons, ...dialButtons]) button.addEventListener('click', async () => {
+  const isDial = Boolean(button.dataset.dial);
+  for (const option of [...displayButtons, ...dialButtons]) option.disabled = true;
+  byId('display-result').textContent = '';
+  try {
+    const change = isDial ? { target: button.dataset.dial } : { page: button.dataset.page };
+    const { frame } = await api(isDial ? 'dial' : 'display', { method: 'PUT', headers: writeHeaders, body: JSON.stringify(change) });
+    showFrame(frame);
+  } catch (error) {
+    byId('display-result').textContent = error.message;
+  } finally {
+    for (const option of [...displayButtons, ...dialButtons]) option.disabled = false;
+  }
+});
+
+async function refresh() {
+  try {
+    const { denon, hardware, frame } = await api('status');
+    statusBadge('denon-status', 'Denon', denon);
+    const connection = hardware.state === 'ready' && hardware.transport ? `Quick Keys ${hardware.transport === 'usb' ? 'USB' : 'dongle'}` : 'Quick Keys';
+    statusBadge('device-status', connection, hardware);
+    syncSources(denon.sources);
+    byId('receiver-message').textContent = denon.message;
+    byId('device-message').textContent = hardware.message;
+    const percent = frame.display === 'percent';
+    byId('sub').textContent = denon.value === null ? '—' : levelText(percent ? relativePercent(denon.value, -12, 12) : denon.value);
+    byId('sub-unit').textContent = percent ? '%' : 'dB';
+    const scale = percent ? ['0', '25', '50', '75', '100'] : ['−12', '−6', '0', '+6', '+12'];
+    for (const [i, mark] of [...byId('scale-ticks').children].entries()) mark.textContent = scale[i];
+    const meter = byId('sub-meter');
+    meter.hidden = denon.value === null;
+    if (!meter.hidden) meter.value = denon.value;
+    const main = denon.main;
+    const mainText = main && (percent ? `${relativePercent(main.value, main.min, main.max)} %` : `${levelText(main.value + main.offset)}${main.unit ? ` ${main.unit}` : ''}`);
+    byId('volume').textContent = denon.audio?.mute ? 'Sourdine' : (mainText || denon.audio?.volume || '—');
+    byId('center').textContent = denon.center == null ? '—' : (percent ? `${relativePercent(denon.center, -12, 12)} %` : `${levelText(denon.center)} dB`);
+    for (const key of ['source', 'signal', 'sound']) byId(key).textContent = denon.audio?.[key] || '—';
+    const empty = denon.audio ? 'Aucun canal signalé' : 'Indisponible';
+    channelMatrix('input-map', denon.audio?.input, positions, denon.audio?.inputText || empty);
+    channelMatrix('output-map', denon.audio?.speakers, positions.map((name) => name === 'LFE' ? 'SW' : name), empty);
+    updateCount('input-count', denon.audio?.input, denon.audio?.inputLayout);
+    updateCount('output-count', denon.audio?.speakers, denon.audio?.outputLayout);
+    showLevels(denon.levels ?? []);
+    showFrame(frame);
+  } catch {
+    const error = { state: 'error' };
+    statusBadge('denon-status', 'Denon', error);
+    statusBadge('device-status', 'Quick Keys', error);
+    byId('receiver-message').textContent = 'Connexion à la WebUI perdue.';
+    for (const id of ['sub', 'volume', 'center', 'source', 'signal', 'sound']) byId(id).textContent = '—';
+    byId('sub-meter').hidden = true;
+    showFrame({ labels: ['INDISPO'], color: '#e85d65' });
+    updateCount('input-count');
+    updateCount('output-count');
+    showLevels([]);
+    channelMatrix('input-map', null, positions, 'Indisponible');
+    channelMatrix('output-map', null, positions, 'Indisponible');
+  }
+}
+
+function feedback(message, error = false) {
+  const result = byId('result');
+  result.textContent = message;
+  result.toggleAttribute('data-error', error);
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(form));
+  values.invert = form.elements.namedItem('invert').checked;
+  values.levelColors = form.elements.namedItem('levelColors').checked;
+  values.layoutVersion = 2;
+  values.buttons = rows.map(({ action, label, source }) => ({ action: action.value, label: label.value, source: source.value }));
+  values.favorites = favoriteRows.flatMap(({ input, label }) => input.value ? [{ index: Number(input.value), label: label.value }] : []);
+  save.disabled = true;
+  feedback('Enregistrement…');
+  try {
+    await api('config', {
+      method: 'PUT', headers: writeHeaders, body: JSON.stringify(values),
+    });
+    feedback('Configuration enregistrée.');
+  } catch (error) {
+    feedback(error.message, true);
+  } finally {
+    save.disabled = false;
+  }
+});
+
+async function load() {
+  try {
+    const config = await api('config');
+    for (const key of ['url', 'label', 'color', 'step', 'display', 'rotation']) {
+      if (config[key] !== undefined) form.elements.namedItem(key).value = config[key];
+    }
+    form.elements.namedItem('invert').checked = Boolean(config.invert);
+    form.elements.namedItem('levelColors').checked = config.levelColors !== false;
+    const favorites = config.favorites ?? [{ index: 4, label: 'PC' }, { index: 6, label: 'TV' }];
+    populateSources(favorites.map(favorite => String(favorite.index)));
+    for (const [index, favorite] of favorites.entries()) favoriteRows[index].label.value = favorite.label;
+    for (const [index, button] of (config.buttons ?? []).entries()) {
+      const row = rows[index];
+      row.action.value = button.action;
+      row.label.value = button.label;
+      row.source.value = button.source ?? '';
+      row.updateSource();
+    }
+    save.disabled = false;
+  } catch (error) {
+    feedback(error.message, true);
+  }
+}
+
+async function poll() {
+  await refresh();
+  setTimeout(poll, 650);
+}
+
+void load();
+void poll();
