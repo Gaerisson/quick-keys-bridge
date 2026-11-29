@@ -5,7 +5,7 @@ const displayButtons = [...byId('display-selector').querySelectorAll('button')];
 const dialButtons = [...byId('dial-selector').querySelectorAll('button')];
 const writeHeaders = { 'Content-Type': 'application/json', 'X-Quick-Keys': 'config' };
 const rows = [];
-const actions = Object.entries({ none: 'Aucune', dial_sub: 'Molette · subwoofer', dial_main: 'Molette · volume principal', dial_center: 'Molette · centrale', sound_menu: 'Ouvrir les modes son', source_menu: 'Afficher les sources favorites', show_audio: 'Afficher le signal et les enceintes', show_levels: 'Afficher les niveaux par canal', mute: 'Basculer la sourdine', power: 'Allumer / mettre en veille', show_input: 'Afficher le signal entrant', show_speakers: 'Afficher les enceintes', source: 'Choisir une source', power_on: 'Allumer', standby: 'Mettre en veille' });
+const actions = Object.entries({ none: 'Aucune', dial_sub: 'Molette · subwoofer', dial_main: 'Molette · volume principal', dial_center: 'Molette · centrale', sound_menu: 'Ouvrir les modes son', source_menu: 'Afficher les sources favorites', show_audio: 'Afficher le signal et les enceintes', mute: 'Basculer la sourdine', power: 'Allumer / mettre en veille', show_input: 'Afficher le signal entrant', show_speakers: 'Afficher les enceintes', source: 'Choisir une source', power_on: 'Allumer', standby: 'Mettre en veille' });
 const defaultActions = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'source_menu', 'show_audio', 'mute', 'power'];
 const favoriteRows = [];
 let currentSources = [];
@@ -123,19 +123,6 @@ function updateCount(id, channels, layout) {
   byId(id).textContent = active == null ? '' : [layout, `${active} ${active === 1 ? 'actif' : 'actifs'}`].filter(Boolean).join(' · ');
 }
 
-function showLevels(levels) {
-  const list = byId('channel-levels');
-  const signature = JSON.stringify(levels);
-  if (list.dataset.signature === signature) return;
-  list.dataset.signature = signature;
-  list.replaceChildren(...levels.map(({ label, value }) => {
-    const item = el('div');
-    item.append(el('dt', label), el('dd', `${value > 0 ? '+' : ''}${levelText(value)} dB`));
-    return item;
-  }));
-  if (!levels.length) list.append(el('dd', 'Indisponible pour cette source'));
-}
-
 function showFrame(frame) {
   const oled = byId('oled');
   const overlay = frame.overlay?.expires > Date.now() ? frame.overlay.text : '';
@@ -144,18 +131,28 @@ function showFrame(frame) {
   oled.dataset.signature = signature;
   byId('device-display').style.setProperty('--ring-color', frame.color);
   byId('device-display').dataset.rotation = frame.rotation ?? 0;
+  oled.classList.toggle('speaker-home', frame.page === 'home' && !overlay);
   for (const button of displayButtons) button.setAttribute('aria-pressed', String(button.dataset.page === frame.page));
   for (const button of dialButtons) button.setAttribute('aria-pressed', String(button.dataset.dial === frame.dial));
   byId('page-hint').textContent = frame.page === 'sound'
     ? 'Tourne la molette pour parcourir les modes, puis clique pour appliquer.'
     : frame.page === 'sources' ? 'Appuie sur la touche en face de l’entrée pour la sélectionner.'
       : frame.page === 'audio' ? 'IN indique les canaux reçus. OUT indique les enceintes utilisées par le Denon.'
-        : frame.page === 'levels' ? 'Corrections en dB enregistrées pour la source active.'
-        : 'Le bouton Set fait défiler les pages. Retour ramène aux raccourcis.';
+        : frame.page === 'home' ? 'Sur l’OLED, [X] indique une enceinte active et [ ] une enceinte inactive.'
+          : 'Le bouton Set fait défiler les pages. Retour ramène à l’accueil.';
   if (overlay) {
     const text = el('span', overlay);
     text.className = 'overlay';
     oled.replaceChildren(text);
+  } else if (frame.page === 'home' && frame.speakers) {
+    const tiles = frame.speakers.map(({ label, active }) => {
+      const tile = el('span', label);
+      tile.className = 'speaker-tile';
+      tile.dataset.active = active === null ? 'unknown' : String(active);
+      tile.setAttribute('aria-label', `${label} ${active === null ? 'indéterminé' : active ? 'actif' : 'inactif'}`);
+      return tile;
+    });
+    oled.replaceChildren(...tiles, ...frame.labels.slice(6).map(label => el('span', label)));
   } else {
     oled.replaceChildren(...Array.from({ length: 8 }, (_, i) => el('span', frame.labels[i] || '')));
   }
@@ -203,7 +200,6 @@ async function refresh() {
     channelMatrix('output-map', denon.audio?.speakers, positions.map((name) => name === 'LFE' ? 'SW' : name), empty);
     updateCount('input-count', denon.audio?.input, denon.audio?.inputLayout);
     updateCount('output-count', denon.audio?.speakers, denon.audio?.outputLayout);
-    showLevels(denon.levels ?? []);
     showFrame(frame);
   } catch {
     const error = { state: 'error' };
@@ -215,7 +211,6 @@ async function refresh() {
     showFrame({ labels: ['INDISPO'], color: '#e85d65' });
     updateCount('input-count');
     updateCount('output-count');
-    showLevels([]);
     channelMatrix('input-map', null, positions, 'Indisponible');
     channelMatrix('output-map', null, positions, 'Indisponible');
   }

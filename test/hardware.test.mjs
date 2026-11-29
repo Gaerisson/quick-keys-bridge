@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { connectHardware } from '../hardware.mjs';
-import { channelLayout, compactChannels, rankModes } from '../display.mjs';
+import { channelLayout, compactChannels, rankModes, speakerHome } from '../display.mjs';
 
 test('restores screen and rotation after USB replug and keeps polling a paired dongle', async () => {
   let candidates = [];
@@ -60,4 +60,10 @@ test('packs six active 5.1 channels into two complete eight-character labels', (
   assert.ok(lines.every(line => line.length <= 8));
   assert.deepEqual(lines.join(' ').split(' ').sort(), channels.map(channel => channel.label).sort());
   assert.deepEqual(rankModes([{ name: 'Multi Ch Stereo' }, { name: 'Multi Ch In' }, { name: 'Stereo' }], '5.1').map(mode => mode.label), ['STEREO', '5.1 IN', 'MCH ST.']);
+});
+
+test('shows active, inactive and unavailable speakers on the physical home screen', () => {
+  const tiles = speakerHome([{ label: 'FL', active: true }, { label: 'C', active: false }]);
+  assert.deepEqual(tiles.map(tile => tile.text), ['FL [X]', 'C [ ]', 'FR [ ]', 'SW [ ]', 'SL [ ]', 'SR [ ]']);
+  assert.ok(speakerHome(undefined).every(tile => tile.active === null && tile.text.endsWith('[?]')));
 });

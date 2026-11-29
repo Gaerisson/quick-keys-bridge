@@ -99,7 +99,11 @@ test('configures the receiver and turns physical callbacks into bounded commands
     const initial = await until(({ denon }) => denon.state === 'ready');
     assert.equal(initial.denon.value, -4);
     assert.equal(initial.frame.color, '#23c9e8');
-    assert.equal(initial.frame.labels[0], 'Silence');
+    assert.equal(initial.frame.page, 'home');
+    assert.equal(initial.frame.labels[3], 'SW [X]');
+    assert.equal(initial.frame.labels[0], 'FL [ ]');
+    press(6);
+    assert.equal((await read()).frame.labels[0], 'Silence');
     press(8);
     assert.deepEqual((await read()).frame.labels, ['RETOUR', 'PCM', 'IN —', 'LFE', '', 'OUT —', 'SW', '']);
     press(8);
@@ -114,6 +118,7 @@ test('configures the receiver and turns physical callbacks into bounded commands
     assert.equal(updated.frame.overlay.text, 'SUB -3 dB');
     assert.equal(updated.frame.color, '#123456');
     press(0);
+    press(6);
     press(0);
     for (let attempt = 0; commands.length < 2 && attempt < 50; attempt++) await delay(40);
     assert.deepEqual(commands, ['<SubwooferLevel1>-30</SubwooferLevel1>', '<MainZone><Mute>1</Mute></MainZone>']);
@@ -155,4 +160,5 @@ test('formats percentages against the actual range and migrates only blank legac
   assert.equal(legacy.buttons[0].label, 'Son');
   assert.equal(legacy.buttons[1].action, 'dial_main');
   assert.equal(validateConfig({ ...legacy, buttons: [{ action: 'none' }] }).buttons[0].action, 'none');
+  assert.equal(validateConfig({ ...legacy, buttons: [{ action: 'show_levels', label: 'NIVEAUX' }] }).buttons[0].action, 'show_audio');
 });

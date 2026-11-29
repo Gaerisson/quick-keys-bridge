@@ -24,7 +24,7 @@ Le bridge tourne sur un hôte Docker Linux et communique directement avec le Den
 | `SOURCES` | Choisit une entrée favorite. Appuie sur la touche en face de son nom. |
 | `AUDIO` | Affiche le signal entrant et les enceintes utilisées sur la même page OLED. |
 | `MUET`, `VEILLE` | Bascule la sourdine ou l’alimentation de la zone principale. |
-| `Set` | Fait défiler les pages OLED. `RETOUR` ramène aux raccourcis. |
+| `Set` | Fait défiler les pages OLED. `RETOUR` ramène à l’accueil. |
 
 Dans la WebUI, tu peux réaffecter les huit touches, nommer et ordonner les entrées favorites, choisir le pas de la molette, orienter l’OLED et sélectionner l’affichage natif ou en pourcentage. Le niveau général respecte la limite du Denon. Pour le caisson et la centrale, **50 % correspond à 0 dB**.
 
@@ -32,13 +32,15 @@ Dans la WebUI, tu peux réaffecter les huit touches, nommer et ordonner les entr
 
 | Page | Contenu |
 | --- | --- |
+| **Accueil** | Six enceintes principales. `[X]` indique une sortie active, `[ ]` une sortie inactive et `[?]` une donnée indisponible. Voir aussi `TOUCHES` pour les raccourcis. |
 | **Audio** | Format et canaux du signal en `IN`, puis enceintes actives en `OUT`. Le format `5.1` indique un nombre de canaux, tandis que `STEREO` indique un mode de traitement. |
 | **Sources** | Favoris comme `PC` et `TV`, avec `>` sur la source utilisée. |
 | **Mode son** | Mode proposé, mode actuel et disposition de sortie, selon les données que l’ampli renvoie. |
-| **Niveaux** | Corrections en dB mémorisées par le Denon pour la source actuelle. L’OLED montre les six premiers canaux et la WebUI affiche la liste complète. |
 | **Entrée / Sortie** | Vues détaillées pour voir davantage de canaux quand le format audio en comporte plus. |
 
 Un film stéréo peut alimenter plusieurs enceintes si le Denon utilise un mode de traitement multicanal. C’est la raison pour laquelle **Entrée** et **Sortie** sont affichées séparément. L’anneau change de couleur selon le niveau du caisson, avec une couleur moyenne réglable.
+
+Les cases OLED utilisent les libellés du Quick Keys. Le protocole documenté pour ce modèle ne permet pas de dessiner l’écran pixel par pixel.
 
 ## Installation
 

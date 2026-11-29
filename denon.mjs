@@ -37,8 +37,7 @@ export function parseAudio(xml) {
   };
 }
 
-export const actions = Object.freeze(['none', 'mute', 'source', 'source_menu', 'power_on', 'standby', 'power', 'dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'show_audio', 'show_input', 'show_speakers', 'show_levels']);
-const trimNames = { 0: 'C', 1: 'SW', 2: 'SW2', 3: 'FL', 4: 'FR', 5: 'SL', 6: 'SR', 7: 'SBL', 8: 'SBR', 9: 'SB', 10: 'FWL', 11: 'FWR', 12: 'FHL', 13: 'FHR', 14: 'TFL', 15: 'TFR', 16: 'TML', 17: 'TMR', 18: 'TRL', 19: 'TRR', 20: 'RHL', 21: 'RHR', 22: 'SHL', 23: 'SHR', 24: 'FDL', 25: 'FDR', 26: 'SDL', 27: 'SDR', 28: 'BDL', 29: 'BDR', 32: 'SW3', 33: 'SW4' };
+export const actions = Object.freeze(['none', 'mute', 'source', 'source_menu', 'power_on', 'standby', 'power', 'dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'show_audio', 'show_input', 'show_speakers']);
 
 function readTrim(level) {
   if (!level || !/^-?\d+$/.test(level.value) || attribute(level.attrs, 'display') !== '3') return null;
@@ -95,18 +94,9 @@ export class Denon {
   }
 
   async readCenter() {
-    return (await this.readChannelLevels()).find(channel => channel.index === 0)?.value ?? null;
-  }
-
-  async readChannelLevels() {
     const xml = await this.#call('option', 3);
-    return [...xml.matchAll(/<Speaker\b([^>]*)>\s*(-?\d+)\s*<\/Speaker>/g)].flatMap(([, attrs, raw]) => {
-      const field = attribute(attrs, 'index');
-      if (!/^\d+$/.test(field ?? '')) return [];
-      const index = Number(field);
-      const value = readTrim({ attrs, value: raw });
-      return value === null ? [] : [{ index, label: trimNames[index] ?? `#${index}`, value }];
-    });
+    const entry = [...xml.matchAll(/<Speaker\b([^>]*)>\s*(-?\d+)\s*<\/Speaker>/g)].find(([, attrs]) => attribute(attrs, 'index') === '0');
+    return entry ? readTrim({ attrs: entry[1], value: entry[2] }) : null;
   }
 
   async setCenter(value) {

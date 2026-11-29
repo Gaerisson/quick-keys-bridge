@@ -1,4 +1,13 @@
 const heights = /^(?:FH[LR]|T[FSR][LR]|TM[LR]|RH[LR]|SH[LR]|[FSB]D[LR]|CH|TS)$/;
+const homeSpeakers = ['FL', 'C', 'FR', 'SW', 'SL', 'SR'];
+
+export function speakerHome(channels) {
+  return homeSpeakers.map(label => {
+    const active = channels ? channels.some(channel => channel.label === label && channel.active) : null;
+    const square = active === null ? '?' : active ? 'X' : ' ';
+    return { label, active, text: `${label} [${square}]` };
+  });
+}
 
 export function channelLayout(channels) {
   if (!channels?.length) return '';

@@ -1,15 +1,15 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { Denon, actions } from './denon.mjs';
-import { channelLayout, compactChannels, rankModes } from './display.mjs';
+import { channelLayout, compactChannels, rankModes, speakerHome } from './display.mjs';
 
 const previousDefaults = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'mute', 'power', 'show_input', 'show_speakers'];
 const defaults = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'source_menu', 'show_audio', 'mute', 'power'];
 const targets = ['sub', 'main', 'center'];
-const pages = ['shortcuts', 'audio', 'sources', 'sound', 'levels', 'input', 'speakers'];
+const pages = ['home', 'shortcuts', 'audio', 'sources', 'sound', 'input', 'speakers'];
 const dialNames = { sub: 'SUB', main: 'VOL', center: 'CTR' };
 const dialFullNames = { sub: 'SUBWOOFER', main: 'VOLUME', center: 'CENTRALE' };
-const fallback = { mute: 'MUET', source: 'SOURCE', source_menu: 'SOURCES', power: 'MARCHE', power_on: 'ALLUMER', standby: 'VEILLE', dial_sub: 'SUB', dial_main: 'VOL', dial_center: 'CTR', sound_menu: 'SON', show_audio: 'AUDIO', show_input: 'ENTREE', show_speakers: 'ENCEINT.', show_levels: 'NIVEAUX' };
-const emptyStatus = (state, message = '') => ({ state, message, value: null, main: null, center: null, audio: null, modes: [], sources: [], levels: [] });
+const fallback = { mute: 'MUET', source: 'SOURCE', source_menu: 'SOURCES', power: 'MARCHE', power_on: 'ALLUMER', standby: 'VEILLE', dial_sub: 'SUB', dial_main: 'VOL', dial_center: 'CTR', sound_menu: 'SON', show_audio: 'AUDIO', show_input: 'ENTREE', show_speakers: 'ENCEINT.' };
+const emptyStatus = (state, message = '') => ({ state, message, value: null, main: null, center: null, audio: null, modes: [], sources: [] });
 
 export function validateConfig(input) {
   let url;
@@ -38,9 +38,10 @@ export function validateConfig(input) {
   if (new Set(sources.map(source => source.index)).size !== sources.length) throw new Error('Chaque source favorite doit être unique.');
   const buttons = defaults.map((defaultAction, index) => {
     const button = input.buttons?.[index];
-    const name = String(button?.label ?? '').trim();
+    const oldLevels = button?.action === 'show_levels';
+    const name = oldLevels ? '' : String(button?.label ?? '').trim();
     const migrate = input.layoutVersion !== 2 && (!button || (!name && (button.action === previousDefaults[index] || (button.action === 'none' && input.layoutVersion !== 1))));
-    const action = migrate ? defaultAction : (button?.action ?? 'none');
+    const action = oldLevels ? 'show_audio' : migrate ? defaultAction : (button?.action ?? 'none');
     const source = Number(button?.source);
     if (!actions.includes(action) || name.length > 8 || /[\x00-\x1f\x7f]/.test(name)) throw new Error(`Raccourci ${index + 1} invalide.`);
     if (action === 'source' && (!Number.isInteger(source) || source < 1 || source > 99)) {
@@ -95,12 +96,12 @@ export class Bridge {
   #render;
   #nextAudio = 0;
   #nextSources = 0;
-  #page = 'shortcuts';
+  #page = 'home';
   #dial = 'sub';
   #modeIndex = null;
   #overlay;
   status = emptyStatus('unconfigured');
-  frame = { page: 'shortcuts', dial: 'sub', labels: ['SUB', 'A CONFIG'], color: '#e9a23b' };
+  frame = { page: 'home', dial: 'sub', speakers: speakerHome(), labels: [...speakerHome().map(tile => tile.text), 'TOUCHES', 'AUDIO'], color: '#e9a23b' };
 
   constructor(render) { this.#render = render; }
 
@@ -145,8 +146,13 @@ export class Bridge {
       }
       return this.selectDial(targets[(targets.indexOf(this.#dial) + 1) % targets.length]);
     }
+    if (this.#page === 'home') {
+      if (key === 6) this.selectPage('shortcuts');
+      if (key === 7) this.selectPage('audio');
+      return;
+    }
     if (this.#page !== 'shortcuts') {
-      if (key === 0) this.selectPage('shortcuts');
+      if (key === 0) this.selectPage('home');
       else if (this.#page === 'sources') {
         const source = this.#sourceOptions()[key - 1];
         if (source && !source.selected) this.#queue({ action: 'source', source: source.index });
@@ -160,7 +166,6 @@ export class Bridge {
     else if (button.action === 'show_input') this.selectPage('input');
     else if (button.action === 'show_speakers') this.selectPage('speakers');
     else if (button.action === 'show_audio') this.selectPage('audio');
-    else if (button.action === 'show_levels') this.selectPage('levels');
     else if (button.action === 'source_menu') this.selectPage('sources');
     else if (button.action === 'sound_menu') this.selectPage('sound');
     else if (button.action !== 'none') this.#queue(button);
@@ -173,7 +178,7 @@ export class Bridge {
   selectDial(target) {
     if (!targets.includes(target)) return false;
     this.#dial = target;
-    this.#page = 'shortcuts';
+    if (this.#page !== 'home') this.#page = 'shortcuts';
     this.#overlay = undefined;
     this.#show();
     return true;
@@ -236,7 +241,12 @@ export class Bridge {
       color = this.#config.levelColors ? subColor(value, this.#config.color) : this.#config.color;
     }
     let labels = [];
-    if (this.#page === 'shortcuts') {
+    let speakers;
+    if (this.#page === 'home') {
+      speakers = speakerHome(audio?.speakers);
+      const layout = channelLayout(audio?.speakers);
+      labels = [...speakers.map(tile => tile.text), 'TOUCHES', layout ? `${layout} INFO`.slice(0, 8) : 'AUDIO'];
+    } else if (this.#page === 'shortcuts') {
       labels = this.#config?.buttons.map(button => this.#shortcutLabel(button)) ?? ['SUB', 'A CONFIG'];
       if (!labels[0]) labels[0] = this.#config?.label ?? 'SUB';
       if (!labels[1]) labels[1] = value === null ? 'INDISPO' : formatLevel(trimLevel(value), this.#config?.display);
@@ -244,10 +254,6 @@ export class Bridge {
       const inLayout = channelLayout(audio?.input);
       const outLayout = channelLayout(audio?.speakers);
       labels = ['RETOUR', (audio?.signal || 'AUDIO').slice(0, 8), `IN ${inLayout || '—'}`.slice(0, 8), ...compactChannels(audio?.input), `OUT ${outLayout || '—'}`.slice(0, 8), ...compactChannels(audio?.speakers)];
-    } else if (this.#page === 'levels') {
-      const levels = this.status.levels.slice(0, 6);
-      labels = ['RETOUR', 'dB SRC', ...levels.map(({ label, value }) => `${label} ${value > 0 ? '+' : ''}${value}`.slice(0, 8))];
-      if (!levels.length) labels.push('INDISPO');
     } else if (this.#page === 'sources') {
       const sourceOptions = this.#sourceOptions();
       labels = ['RETOUR', ...sourceOptions.map(source => `${source.selected ? '>' : ''}${source.label ?? source.name}`.slice(0, 8))];
@@ -267,7 +273,7 @@ export class Bridge {
       labels = ['RETOUR', info ? 'ENTREE' : 'ENCEINT.', ...oledLines(detail.filter(Boolean), 2), ...oledLines(channels, 4)];
       if (!channels.length && labels.length < 8) labels.push(audio ? 'AUCUNE' : 'INDISPO');
     }
-    this.frame = { page: this.#page, dial: this.#dial, color, labels, display: this.#config?.display ?? 'native', rotation: this.#config?.rotation ?? 0, overlay: this.#overlay, modeIndex: this.#modeIndex };
+    this.frame = { page: this.#page, dial: this.#dial, color, labels, speakers, display: this.#config?.display ?? 'native', rotation: this.#config?.rotation ?? 0, overlay: this.#overlay, modeIndex: this.#modeIndex };
     this.#render(this.frame);
   }
 
@@ -300,7 +306,6 @@ export class Bridge {
     if (denon !== this.#denon) return;
     const key = target === 'sub' ? 'value' : target;
     this.status = { ...this.status, [key]: target === 'main' ? level : (level?.value ?? null), message: level?.value === desired ? '' : 'Le Denon n’a pas confirmé le nouveau niveau.' };
-    if (target === 'center' && level) this.status.levels = this.status.levels.map(channel => channel.index === 0 ? { ...channel, value: level.value } : channel);
     if (level) {
       const name = target === 'sub' ? this.#config.label : dialFullNames[target];
       this.#overlay = { text: `${name} ${formatLevel(level, this.#config.display)}`, expires: Date.now() + 2100 };
@@ -320,8 +325,8 @@ export class Bridge {
     }
     const diagnostic = Date.now() >= this.#nextAudio;
     const refreshSources = Date.now() >= this.#nextSources;
-    const [value, main, levels, audio, rawModes, sources] = await Promise.all([
-      denon.readSub().catch(() => null), denon.readMain().catch(() => null), denon.readChannelLevels().catch(() => []),
+    const [value, main, center, audio, rawModes, sources] = await Promise.all([
+      denon.readSub().catch(() => null), denon.readMain().catch(() => null), denon.readCenter().catch(() => null),
       diagnostic ? denon.readAudio().catch(() => null) : this.status.audio,
       diagnostic && this.#page === 'sound' ? denon.readModes().catch(() => []) : this.status.modes,
       refreshSources ? denon.readSources().catch(() => this.status.sources) : this.status.sources,
@@ -332,8 +337,7 @@ export class Bridge {
     const modes = rankModes(rawModes, channelLayout(audio?.input));
     if (!modes.some(mode => mode.index === this.#modeIndex)) this.#modeIndex = modes[0]?.index ?? null;
     const channels = audio && { ...audio, inputLayout: channelLayout(audio.input), outputLayout: channelLayout(audio.speakers) };
-    const center = levels.find(channel => channel.index === 0)?.value ?? null;
-    this.status = { state: 'ready', message: audio ? '' : 'Informations du signal momentanément indisponibles.', value, main, center, audio: channels, modes, sources, levels };
+    this.status = { state: 'ready', message: audio ? '' : 'Informations du signal momentanément indisponibles.', value, main, center, audio: channels, modes, sources };
     this.#show();
   }
 
