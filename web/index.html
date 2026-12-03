@@ -13,7 +13,7 @@
   <header class="header">
     <div class="shell header-inner">
       <a class="brand" href="#audio"><img class="brand-icon" src="/logo.svg" alt=""> Quick Keys Bridge</a>
-      <nav aria-label="Navigation principale"><a href="#audio">Audio</a><a href="#remote">Quick Keys</a><a href="#settings">Configuration</a></nav>
+      <nav aria-label="Navigation principale"><a href="#audio">Audio</a><a href="#remote">Quick Keys</a><a href="#link">Liaison</a><a href="#settings">Configuration</a></nav>
       <div class="connections" aria-label="Connexions">
         <span id="denon-status" class="badge">Denon · chargement</span>
         <span id="device-status" class="badge">Quick Keys · chargement</span>
@@ -68,13 +68,13 @@
         <div class="display-controls">
           <h3>Écran OLED</h3>
           <div id="display-selector" class="segmented" role="group" aria-label="Page de l’écran OLED">
-            <button type="button" data-page="home" aria-pressed="true">Accueil</button>
-            <button type="button" data-page="shortcuts" aria-pressed="false">Touches</button>
+            <button type="button" data-page="shortcuts" aria-pressed="true">Accueil</button>
+            <button type="button" data-page="speakers" aria-pressed="false">Enceintes</button>
             <button type="button" data-page="audio" aria-pressed="false">Audio</button>
             <button type="button" data-page="sources" aria-pressed="false">Sources</button>
             <button type="button" data-page="input" aria-pressed="false">Entrée</button>
-            <button type="button" data-page="speakers" aria-pressed="false">Sortie</button>
             <button type="button" data-page="sound" aria-pressed="false">Mode son</button>
+            <button type="button" data-page="meters" aria-pressed="false">Jauges</button>
           </div>
           <p class="muted" id="page-hint">Le bouton <kbd>Set</kbd> fait défiler les pages.</p>
           <h3 class="dial-title">Molette</h3>
@@ -86,6 +86,29 @@
           <p class="muted">Clique sur la molette pour passer au réglage suivant.</p>
           <p id="display-result" class="message" role="status"></p>
         </div>
+      </div>
+    </section>
+    <section id="link" aria-labelledby="link-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">Dongle Xencelabs</p><h2 id="link-title">Liaison sans fil</h2></div>
+        <p id="link-message" class="message" role="status"></p>
+      </div>
+      <div class="panel link-panel">
+        <dl class="link-facts">
+          <div><dt>Connexion</dt><dd id="link-transport">—</dd></div>
+          <div><dt>Quick Keys</dt><dd id="link-radio">—</dd></div>
+          <div><dt>Batterie</dt><dd><span id="link-battery">—</span><span class="battery" aria-hidden="true"><span id="link-battery-bar"></span></span></dd></div>
+        </dl>
+        <div class="slots" id="slots" aria-live="polite">
+          <article class="slot" data-slot="1"><header><h3>Emplacement 1</h3><span class="slot-state">—</span></header><p class="slot-id">Vide</p><div class="slot-actions"><button type="button" data-pair="1">Appairer ici</button><button type="button" class="ghost" data-unpair="1">Effacer</button></div></article>
+          <article class="slot" data-slot="2"><header><h3>Emplacement 2</h3><span class="slot-state">—</span></header><p class="slot-id">Vide</p><div class="slot-actions"><button type="button" data-pair="2">Appairer ici</button><button type="button" class="ghost" data-unpair="2">Effacer</button></div></article>
+        </div>
+        <ol class="pair-steps">
+          <li>Branche le dongle sur l’hôte du bridge, puis le Quick Keys avec son câble USB.</li>
+          <li>Choisis un emplacement et clique sur <strong>Appairer ici</strong>. Le Quick Keys redémarre.</li>
+          <li>Débranche le câble et allume le Quick Keys : le voyant passe au bleu fixe.</li>
+        </ol>
+        <p id="pair-result" class="message" role="status"></p>
       </div>
     </section>
     <form id="settings" aria-labelledby="settings-title">

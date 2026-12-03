@@ -12,7 +12,10 @@ let currentSources = [];
 let sourceSignature;
 const levelText = (value) => value.toLocaleString('fr-FR').replace('-', '−');
 const relativePercent = (value, min, max) => Math.max(0, Math.min(100, Math.round(100 * (value - min) / (max - min))));
-const labels = { unconfigured: 'à configurer', connecting: 'connexion', ready: 'connecté', standby: 'en veille', searching: 'en attente', disabled: 'USB désactivé', error: 'erreur' };
+const labels = { unconfigured: 'à configurer', connecting: 'connexion', ready: 'connecté', standby: 'en veille', searching: 'en attente', disabled: 'USB désactivé', error: 'erreur', pairing: 'appairage' };
+const linkNames = { online: 'en ligne', offline: 'appairé, hors ligne', lost: 'liaison perdue' };
+const glyphPattern = /[\u2580-\u259f\u2800-\u28ff]/;
+let pairingBusy = false;
 const positions = ['FHL', 'LFE', 'CH', 'EXT', 'FHR', 'FWL', 'FL', 'C', 'FR', 'FWR', 'SHL', 'SL', 'TS', 'SR', 'SHR', '', 'SBL', 'SB', 'SBR', ''];
 
 function el(tag, text) {
@@ -131,20 +134,20 @@ function showFrame(frame) {
   oled.dataset.signature = signature;
   byId('device-display').style.setProperty('--ring-color', frame.color);
   byId('device-display').dataset.rotation = frame.rotation ?? 0;
-  oled.classList.toggle('speaker-home', frame.page === 'home' && !overlay);
   for (const button of displayButtons) button.setAttribute('aria-pressed', String(button.dataset.page === frame.page));
   for (const button of dialButtons) button.setAttribute('aria-pressed', String(button.dataset.dial === frame.dial));
   byId('page-hint').textContent = frame.page === 'sound'
     ? 'Tourne la molette pour parcourir les modes, puis clique pour appliquer.'
     : frame.page === 'sources' ? 'Appuie sur la touche en face de l’entrée pour la sélectionner.'
       : frame.page === 'audio' ? 'IN indique les canaux reçus. OUT indique les enceintes utilisées par le Denon.'
-        : frame.page === 'home' ? 'Sur l’OLED, [X] indique une enceinte active et [ ] une enceinte inactive.'
+        : frame.page === 'speakers' ? 'Sur l’OLED, [X] indique une enceinte active, [ ] une enceinte inactive et [?] un état inconnu.'
+          : frame.page === 'meters' ? 'Jauges en braille : subwoofer, volume et centrale, puis la courbe du volume sur les dernières secondes.'
           : 'Le bouton Set fait défiler les pages. Retour ramène à l’accueil.';
   if (overlay) {
     const text = el('span', overlay);
     text.className = 'overlay';
     oled.replaceChildren(text);
-  } else if (frame.page === 'home' && frame.speakers) {
+  } else if (frame.page === 'speakers' && frame.speakers) {
     const tiles = frame.speakers.map(({ label, active }) => {
       const tile = el('span', label);
       tile.className = 'speaker-tile';
@@ -152,9 +155,13 @@ function showFrame(frame) {
       tile.setAttribute('aria-label', `${label} ${active === null ? 'indéterminé' : active ? 'actif' : 'inactif'}`);
       return tile;
     });
-    oled.replaceChildren(...tiles, ...frame.labels.slice(6).map(label => el('span', label)));
+    oled.replaceChildren(el('span', frame.labels[0]), ...tiles, el('span', frame.labels[7]));
   } else {
-    oled.replaceChildren(...Array.from({ length: 8 }, (_, i) => el('span', frame.labels[i] || '')));
+    oled.replaceChildren(...Array.from({ length: 8 }, (_, i) => {
+      const cell = el('span', frame.labels[i] || '');
+      if (glyphPattern.test(frame.labels[i] || '')) cell.className = 'glyphs';
+      return cell;
+    }));
   }
 }
 
@@ -173,11 +180,67 @@ for (const button of [...displayButtons, ...dialButtons]) button.addEventListene
   }
 });
 
+function showLink(hardware) {
+  const transport = hardware.transport === 'usb' ? 'Câble USB' : hardware.transport === 'dongle' ? 'Dongle sans fil' : 'Aucune';
+  byId('link-transport').textContent = hardware.state === 'disabled' ? 'USB désactivé' : transport;
+  const radio = byId('link-radio');
+  radio.textContent = hardware.transport === 'usb' ? (hardware.state === 'ready' ? 'connecté en câble' : '—') : (linkNames[hardware.radio] ?? (hardware.transport === 'dongle' ? 'aucun appairé' : '—'));
+  radio.dataset.tone = hardware.state === 'ready' ? 'ok' : hardware.radio ? 'warn' : '';
+  const battery = hardware.battery;
+  byId('link-battery').textContent = battery == null ? '—' : `${battery} %`;
+  byId('link-battery-bar').style.width = `${battery ?? 0}%`;
+  byId('link-battery-bar').parentElement.toggleAttribute('data-low', battery != null && battery <= 15);
+  byId('link-message').textContent = hardware.state === 'ready' ? '' : hardware.message;
+  const slots = new Map((hardware.slots ?? []).map(slot => [slot.slot, slot]));
+  const dongle = hardware.transport === 'dongle' || slots.size > 0;
+  for (const card of byId('slots').children) {
+    const slot = slots.get(Number(card.dataset.slot));
+    card.dataset.link = slot?.link ?? 'empty';
+    card.querySelector('.slot-state').textContent = slot ? (linkNames[slot.link] ?? `état ${slot.state}`) : dongle ? 'libre' : '—';
+    card.querySelector('.slot-id').textContent = slot ? `${slot.type === 0x20 ? 'Quick Keys' : `Appareil 0x${slot.type.toString(16)}`} · ${slot.id}` : 'Vide';
+    card.querySelector('[data-unpair]').disabled = pairingBusy || !slot;
+    card.querySelector('[data-pair]').disabled = pairingBusy;
+  }
+}
+
+function pairFeedback(message, error = false) {
+  const result = byId('pair-result');
+  result.textContent = message;
+  result.toggleAttribute('data-error', error);
+}
+
+byId('slots').addEventListener('click', async (event) => {
+  const button = event.target.closest('button');
+  if (!button || pairingBusy) return;
+  const slot = Number(button.dataset.pair || button.dataset.unpair);
+  const card = button.closest('.slot');
+  const occupied = card.dataset.link !== 'empty';
+  if (button.dataset.unpair && !window.confirm(`Effacer l’appairage de l’emplacement ${slot} ? L’appareil devra être appairé de nouveau.`)) return;
+  if (button.dataset.pair && occupied && !window.confirm(`L’emplacement ${slot} est occupé. Le remplacer par le Quick Keys câblé ?`)) return;
+  pairingBusy = true;
+  for (const control of byId('slots').querySelectorAll('button')) control.disabled = true;
+  pairFeedback(button.dataset.pair ? 'Appairage en cours… le Quick Keys va redémarrer.' : 'Effacement en cours…');
+  try {
+    if (button.dataset.pair) {
+      const result = await api('pairing', { method: 'POST', headers: writeHeaders, body: JSON.stringify({ slot }) });
+      pairFeedback(`Quick Keys ${result.id} appairé sur l’emplacement ${slot}. Débranche le câble et allume-le.`);
+    } else {
+      await api(`pairing/${slot}`, { method: 'DELETE', headers: writeHeaders });
+      pairFeedback(`Emplacement ${slot} effacé.`);
+    }
+  } catch (error) {
+    pairFeedback(error.message, true);
+  } finally {
+    pairingBusy = false;
+  }
+});
+
 async function refresh() {
   try {
     const { denon, hardware, frame } = await api('status');
     statusBadge('denon-status', 'Denon', denon);
-    const connection = hardware.state === 'ready' && hardware.transport ? `Quick Keys ${hardware.transport === 'usb' ? 'USB' : 'dongle'}` : 'Quick Keys';
+    const battery = hardware.battery == null ? '' : ` ${hardware.battery} %`;
+    const connection = hardware.state === 'ready' && hardware.transport ? `Quick Keys ${hardware.transport === 'usb' ? 'USB' : 'sans fil'}${battery}` : 'Quick Keys';
     statusBadge('device-status', connection, hardware);
     syncSources(denon.sources);
     byId('receiver-message').textContent = denon.message;
@@ -201,6 +264,7 @@ async function refresh() {
     updateCount('input-count', denon.audio?.input, denon.audio?.inputLayout);
     updateCount('output-count', denon.audio?.speakers, denon.audio?.outputLayout);
     showFrame(frame);
+    showLink(hardware);
   } catch {
     const error = { state: 'error' };
     statusBadge('denon-status', 'Denon', error);
@@ -213,6 +277,7 @@ async function refresh() {
     updateCount('output-count');
     channelMatrix('input-map', null, positions, 'Indisponible');
     channelMatrix('output-map', null, positions, 'Indisponible');
+    showLink({ state: 'error', transport: null, slots: [] });
   }
 }
 

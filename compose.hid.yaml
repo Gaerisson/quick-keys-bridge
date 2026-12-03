@@ -2,5 +2,11 @@ services:
   quick-keys:
     environment:
       QUICK_KEYS_HID: "1"
-    devices:
-      - "${QUICK_KEYS_HIDRAW:?Définir QUICK_KEYS_HIDRAW dans .env}:${QUICK_KEYS_HIDRAW}:rw"
+      # libusb retrouve le Quick Keys ou le dongle sur n’importe quel port, après chaque rebranchement
+      # et pendant l’appairage, sans dépendre d’un numéro /dev/hidrawN.
+      QUICK_KEYS_BACKEND: libusb
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+    device_cgroup_rules:
+      # Périphériques USB bruts (majeur 189) : lecture et écriture pour libusb.
+      - "c 189:* rmw"

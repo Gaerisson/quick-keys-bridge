@@ -73,17 +73,31 @@ export async function createApp({ dataDir, password, hardwareFactory = connectHa
     if (request.method === 'GET' && path === '/api/status') {
       return json(response, 200, {
         denon: bridge.status, frame: bridge.frame,
-        hardware: { state: hardware.state, message: hardware.message, transport: hardware.transport },
+        hardware: { state: hardware.state, message: hardware.message, transport: hardware.transport, battery: hardware.battery ?? null, radio: hardware.radio ?? null, slots: hardware.slots ?? [] },
       });
     }
     if (path === '/api/config' && request.method === 'GET') {
       return json(response, 200, config ?? {});
     }
-    if (request.method === 'PUT' && ['/api/config', '/api/display', '/api/dial'].includes(path)) {
+    const pairing = /^\/api\/pairing(?:\/(\d+))?$/.exec(path);
+    const writes = (request.method === 'PUT' && ['/api/config', '/api/display', '/api/dial'].includes(path)) || (pairing && ['POST', 'DELETE'].includes(request.method));
+    if (writes) {
       const { origin, host, 'sec-fetch-site': fetchSite } = request.headers;
       const approvedOrigin = !origin || origin === `http://${host}` || origin === `https://${host}`;
       if (!approvedOrigin || (fetchSite && fetchSite !== 'same-origin') || request.headers['x-quick-keys'] !== 'config' || request.headers['content-type'] !== 'application/json') {
         return json(response, 403, { error: 'Requête de configuration refusée.' });
+      }
+    }
+    if (pairing && ['POST', 'DELETE'].includes(request.method)) {
+      let slot;
+      try {
+        slot = Number(request.method === 'POST' ? (await readBody(request))?.slot : pairing[1]);
+      } catch { return json(response, 400, { error: 'Requête d’appairage invalide.' }); }
+      if (![1, 2].includes(slot)) return json(response, 400, { error: 'Emplacement invalide : choisis 1 ou 2.' });
+      try {
+        return json(response, 200, request.method === 'POST' ? await hardware.pair(slot) : await hardware.unpair(slot));
+      } catch (error) {
+        return json(response, 409, { error: error.message || 'Opération impossible.' });
       }
     }
     if ((path === '/api/display' || path === '/api/dial') && request.method === 'PUT') {

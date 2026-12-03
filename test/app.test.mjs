@@ -28,7 +28,39 @@ test('opens the LAN dashboard without credentials and accepts same-origin displa
     assert.equal((await request(url, 'invalid')).status, 400);
     assert.equal((await request(url, 'speakers')).status, 200);
     const status = await (await fetch(`${url}/api/status`)).json();
-    assert.deepEqual(status.frame.labels, ['RETOUR', 'ENCEINT.', 'INDISPO']);
+    assert.deepEqual(status.frame.labels, ['RETOUR', 'FL [?]', 'C [?]', 'FR [?]', 'SW [?]', 'SL [?]', 'SR [?]', 'AUDIO']);
+  } finally {
+    await new Promise((resolve) => app.close(resolve));
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('exposes the radio link and guards pairing requests', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'quick-keys-pair-test-'));
+  const calls = [];
+  const hardware = {
+    state: 'ready', message: '', transport: 'dongle', battery: 87, radio: 'online',
+    slots: [{ slot: 2, state: 3, type: 0x20, id: 'a01d660cbad4', link: 'online' }],
+    render() {}, stop() {},
+    async pair(slot) { calls.push(['pair', slot]); if (slot === 1) throw new Error('Branche le Quick Keys avec son câble USB pour l’appairer.'); return { slot, id: 'a01d660cbad4' }; },
+    async unpair(slot) { calls.push(['unpair', slot]); return { slot }; },
+  };
+  const app = await createApp({ dataDir, hardwareFactory: () => hardware });
+  try {
+    const url = await listen(app);
+    const write = (method, path, body) => fetch(`${url}${path}`, { method, headers: { 'X-Quick-Keys': 'config', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    const status = await (await fetch(`${url}/api/status`)).json();
+    assert.deepEqual([status.hardware.battery, status.hardware.radio, status.hardware.slots[0].id], [87, 'online', 'a01d660cbad4']);
+    assert.equal((await fetch(`${url}/api/pairing`, { method: 'POST', body: '{"slot":2}' })).status, 403);
+    const paired = await write('POST', '/api/pairing', { slot: 2 });
+    assert.equal(paired.status, 200);
+    assert.deepEqual(await paired.json(), { slot: 2, id: 'a01d660cbad4' });
+    const refused = await write('POST', '/api/pairing', { slot: 1 });
+    assert.equal(refused.status, 409);
+    assert.match((await refused.json()).error, /câble/);
+    assert.equal((await write('DELETE', '/api/pairing/3')).status, 400);
+    assert.equal((await write('DELETE', '/api/pairing/1')).status, 200);
+    assert.deepEqual(calls, [['pair', 2], ['pair', 1], ['unpair', 1]]);
   } finally {
     await new Promise((resolve) => app.close(resolve));
     await rm(dataDir, { recursive: true, force: true });
@@ -99,12 +131,17 @@ test('configures the receiver and turns physical callbacks into bounded commands
     const initial = await until(({ denon }) => denon.state === 'ready');
     assert.equal(initial.denon.value, -4);
     assert.equal(initial.frame.color, '#23c9e8');
-    assert.equal(initial.frame.page, 'home');
-    assert.equal(initial.frame.labels[3], 'SW [X]');
-    assert.equal(initial.frame.labels[0], 'FL [ ]');
-    press(6);
-    assert.equal((await read()).frame.labels[0], 'Silence');
+    assert.equal(initial.frame.page, 'shortcuts');
+    assert.equal(initial.frame.labels[0], 'Silence');
+    assert.equal(initial.frame.speakers, undefined);
     press(8);
+    const { frame: speakers } = await read();
+    assert.equal(speakers.page, 'speakers');
+    assert.deepEqual(speakers.labels, ['RETOUR', 'FL [ ]', 'C [ ]', 'FR [ ]', 'SW [X]', 'SL [ ]', 'SR [ ]', 'AUDIO']);
+    press(0);
+    assert.equal((await read()).frame.page, 'shortcuts');
+    press(8);
+    press(7);
     assert.deepEqual((await read()).frame.labels, ['RETOUR', 'PCM', 'IN —', 'LFE', '', 'OUT —', 'SW', '']);
     press(8);
     assert.deepEqual((await read()).frame.labels, ['RETOUR', '>PC', 'TV']);
@@ -115,10 +152,15 @@ test('configures the receiver and turns physical callbacks into bounded commands
     turn(1);
     turn(1);
     const updated = await until(({ denon }) => denon.value === -3);
-    assert.equal(updated.frame.overlay.text, 'SUB -3 dB');
+    assert.equal(updated.frame.overlay.text, 'SUB -3 dB ⣿⣿⣿⠀⠀⠀⠀⠀');
     assert.equal(updated.frame.color, '#123456');
+    const meters = await (await fetch(`${url}/api/display`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json', 'X-Quick-Keys': 'config' }, body: JSON.stringify({ page: 'meters' }) })).json();
+    assert.equal(meters.frame.page, 'meters');
+    assert.deepEqual(meters.frame.labels.slice(0, 4), ['RETOUR', 'SUB -3dB', '⣿⣿⣿⠀⠀⠀⠀⠀', 'VOL 63']);
+    assert.equal(meters.frame.labels.length, 8);
+    assert.ok(meters.frame.labels.every(label => label.length <= 8));
+    assert.match(meters.frame.labels[7], /^[⠀-⣿]{8}$/);
     press(0);
-    press(6);
     press(0);
     for (let attempt = 0; commands.length < 2 && attempt < 50; attempt++) await delay(40);
     assert.deepEqual(commands, ['<SubwooferLevel1>-30</SubwooferLevel1>', '<MainZone><Mute>1</Mute></MainZone>']);
