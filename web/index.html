@@ -39,18 +39,17 @@
         <div class="panel signal-panel">
           <dl class="metadata">
             <div><dt>Source</dt><dd id="source">—</dd></div>
-            <div><dt>Signal reçu</dt><dd id="signal">—</dd></div>
             <div><dt>Mode son</dt><dd id="sound">—</dd></div>
           </dl>
-          <div class="room-layout">
-            <figure class="room" id="room" aria-labelledby="room-title">
-              <figcaption><h2 id="room-title">Enceintes actives</h2><span id="output-count" class="count"></span></figcaption>
-              <div class="room-plan" id="room-plan" data-empty="Indisponible"></div>
+          <div class="channel-layout">
+            <figure class="channels" data-kind="input" aria-labelledby="input-title">
+              <figcaption><h3 id="input-title">Signal reçu</h3><span id="input-count" class="count"></span></figcaption>
+              <div class="channel-grid" id="input-grid"></div>
             </figure>
-            <div class="input-card">
-              <h2>Canaux reçus</h2><span id="input-count" class="count"></span>
-              <p id="input-channels" class="chips">Indisponible</p>
-            </div>
+            <figure class="channels" data-kind="output" aria-labelledby="output-title">
+              <figcaption><h3 id="output-title">Enceintes</h3><span id="output-count" class="count"></span></figcaption>
+              <div class="channel-grid" id="output-grid"></div>
+            </figure>
           </div>
         </div>
       </div>

@@ -16,10 +16,11 @@ const labels = { unconfigured: 'à configurer', connecting: 'connexion', ready: 
 const linkNames = { online: 'en ligne', offline: 'appairé, hors ligne', lost: 'liaison perdue' };
 const glyphPattern = /[\u2580-\u259f\u2800-\u28ff]/;
 let pairingBusy = false;
-// Plan de la pièce : [colonne, rangée] sur une grille 5 × 4, l’auditeur au centre de la troisième rangée.
+// Grille façade Denon : [colonne, rangée] sur 6 × 4. Caisson à gauche, puis la pièce (larges, avant, centre),
+// hauteurs en rangée 1, surround en rangée 3, arrières en rangée 4.
 const heightPattern = /^(?:FH|T[FSRM]|RH|SH|[FSB]D)[LR]$/;
-const roomSpots = { FL: [1, 2], C: [3, 2], FR: [5, 2], SW: [2, 2], LFE: [2, 2], FWL: [1, 1], FWR: [5, 1], SL: [1, 3], SR: [5, 3], SBL: [2, 4], SB: [3, 4], SBR: [4, 4] };
-const spotOf = (label) => roomSpots[label] ?? (heightPattern.test(label) ? [label.endsWith('L') ? 2 : 4, 1] : null);
+const channelSpots = { SW: [1, 2], LFE: [1, 2], FWL: [2, 2], FL: [3, 2], C: [4, 2], FR: [5, 2], FWR: [6, 2], SL: [2, 3], TS: [4, 3], SR: [6, 3], SBL: [3, 4], SB: [4, 4], SBR: [5, 4] };
+const spotOf = (label) => channelSpots[label] ?? (heightPattern.test(label) ? [label.endsWith('L') ? 3 : 5, 1] : null);
 
 function el(tag, text) {
   const element = document.createElement(tag);
@@ -103,42 +104,47 @@ function statusBadge(id, device, status) {
   badge.textContent = `${device} · ${labels[status.state] ?? status.state}`;
 }
 
-function showRoom(channels, layout) {
-  const plan = byId('room-plan');
+function showChannels(gridId, channels, emptyText) {
+  const grid = byId(gridId);
   const signature = JSON.stringify(channels ?? null);
-  if (plan.dataset.signature === signature) return;
-  plan.dataset.signature = signature;
+  if (grid.dataset.signature === signature) return;
+  grid.dataset.signature = signature;
   const placed = new Map();
   for (const channel of channels ?? []) {
     const spot = spotOf(channel.label);
     if (!spot) continue;
-    const key = spot.join(':');
     // Hauteurs d’un même côté regroupées sur une seule case.
+    const key = spot.join(':');
     const previous = placed.get(key);
     placed.set(key, { spot, labels: [...(previous?.labels ?? []), channel.label], active: Boolean(previous?.active || channel.active) });
   }
-  const speakers = [...placed.values()].map(({ spot, labels, active }) => {
-    const speaker = el('span', labels.join(' · '));
-    speaker.className = 'speaker';
-    speaker.dataset.active = String(active);
-    speaker.style.gridArea = `${spot[1]} / ${spot[0]}`;
-    speaker.setAttribute('aria-label', `${labels.join(', ')} ${active ? 'actif' : 'inactif'}`);
-    return speaker;
+  const cells = [...placed.values()].map(({ spot, labels, active }) => {
+    const cell = el('span', labels.join('·'));
+    cell.className = 'channel';
+    cell.dataset.active = String(active);
+    cell.style.gridArea = `${spot[1]} / ${spot[0]}`;
+    cell.title = `${labels.join(', ')} : ${active ? 'actif' : 'inactif'}`;
+    cell.setAttribute('aria-label', cell.title);
+    return cell;
   });
-  const seat = el('span');
-  seat.className = 'seat';
-  seat.setAttribute('aria-hidden', 'true');
-  plan.toggleAttribute('data-unavailable', !speakers.length);
-  plan.replaceChildren(...(speakers.length ? [seat, ...speakers] : [el('p', channels ? 'Aucune enceinte signalée' : 'Indisponible')]));
-  const active = channels?.filter(channel => channel.active).length;
-  byId('output-count').textContent = active == null ? '' : [layout, `${active} ${active === 1 ? 'active' : 'actives'}`].filter(Boolean).join(' · ');
+  grid.toggleAttribute('data-unavailable', !cells.length);
+  grid.replaceChildren(...(cells.length ? cells : [el('p', emptyText || (channels ? 'Aucun canal signalé' : 'Indisponible'))]));
 }
 
-function showInput(channels, layout, text) {
-  const active = channels?.filter(channel => channel.active).map(channel => channel.label) ?? [];
-  const list = byId('input-channels');
-  list.replaceChildren(...(active.length ? active.map(label => { const chip = el('span', label); chip.className = 'chip'; return chip; }) : [text || (channels ? 'Aucun canal signalé' : 'Indisponible')]));
-  byId('input-count').textContent = channels ? [layout, `${active.length} ${active.length === 1 ? 'canal' : 'canaux'}`].filter(Boolean).join(' · ') : '';
+const countText = (channels, head, one, many) => {
+  if (!channels) return '';
+  const active = channels.filter(channel => channel.active).length;
+  return [head, `${active} ${active === 1 ? one : many}`].filter(Boolean).join(' · ');
+};
+
+function showRoom(channels, layout) {
+  showChannels('output-grid', channels);
+  byId('output-count').textContent = countText(channels, layout, 'active', 'actives');
+}
+
+function showInput(channels, layout, text, signal) {
+  showChannels('input-grid', channels, text);
+  byId('input-count').textContent = countText(channels, [signal, layout].filter(Boolean).join(' '), 'canal', 'canaux');
 }
 
 const pageHints = {
@@ -258,9 +264,8 @@ async function refresh() {
     byId('volume').textContent = denon.audio?.mute ? 'Sourdine' : (mainText || denon.audio?.volume || '—');
     byId('center').textContent = denon.center == null ? '—' : (percent ? `${relativePercent(denon.center, -12, 12)} %` : `${levelText(denon.center)} dB`);
     for (const key of ['source', 'sound']) byId(key).textContent = denon.audio?.[key] || '—';
-    byId('signal').textContent = [denon.audio?.signal, denon.audio?.inputLayout].filter(Boolean).join(' · ') || '—';
     showRoom(denon.audio?.speakers, denon.audio?.outputLayout);
-    showInput(denon.audio?.input, denon.audio?.inputLayout, denon.audio?.inputText);
+    showInput(denon.audio?.input, denon.audio?.inputLayout, denon.audio?.inputText, denon.audio?.signal);
     showFrame(frame);
     showLink(hardware);
   } catch {
@@ -268,7 +273,7 @@ async function refresh() {
     statusBadge('denon-status', 'Denon', error);
     statusBadge('device-status', 'Quick Keys', error);
     byId('receiver-message').textContent = 'Connexion à la WebUI perdue.';
-    for (const id of ['sub', 'volume', 'center', 'source', 'signal', 'sound']) byId(id).textContent = '—';
+    for (const id of ['sub', 'volume', 'center', 'source', 'sound']) byId(id).textContent = '—';
     byId('sub-meter').hidden = true;
     showFrame({ labels: ['INDISPO'], color: '#e85d65' });
     showRoom(null);

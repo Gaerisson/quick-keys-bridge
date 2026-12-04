@@ -12,4 +12,6 @@ COPY *.mjs ./
 COPY web ./web
 ENV HOST=0.0.0.0 DATA_DIR=/data
 EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=5s --retries=3 \
+  CMD ["node", "-e", "require('node:net').connect(8080,'127.0.0.1').on('connect',function(){this.end()}).on('error',()=>process.exit(1))"]
 CMD ["node", "start.mjs"]

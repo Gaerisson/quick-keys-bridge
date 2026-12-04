@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="web/logo.svg" width="144" height="144" alt="Un ampli Denon et un Xencelabs Quick Keys reliés par une onde audio">
+  <img src="web/logo.svg" width="144" height="144" alt="Façade d’ampli épurée avec afficheur 5.1 et bouton à anneau cyan">
 </p>
 
 <h1 align="center">Quick Keys Bridge</h1>
@@ -69,6 +69,8 @@ Dans la WebUI, section Configuration : adresse de Home Assistant, entité (ex. `
 3. Brancher le Quick Keys en USB‑C, ou le dongle Xencelabs (`28bd:5203`) sur l’hôte, puis lancer `docker compose -f compose.yaml -f compose.hid.yaml up --build -d`.
 
 Le bridge accède à l’USB par libusb : `compose.hid.yaml` monte `/dev/bus/usb` et autorise les périphériques USB bruts (`c 189:* rmw`). Il retrouve donc le Quick Keys ou le dongle sur n’importe quel port, après un rebranchement, sans numéro `hidraw` à renseigner. Sur Proxmox, le LXC qui héberge Docker doit lui aussi monter `/dev/bus/usb` et autoriser `c 189:* rwm`. Le bridge réapplique l’affichage dès que le périphérique est à nouveau accessible.
+
+**Portainer depuis GitHub.** Créer un stack de type *Repository* : dépôt `https://github.com/Gaerisson/quick-keys-bridge`, référence `refs/heads/main`, fichier `compose.yaml`, fichier additionnel `compose.hid.yaml`, variables `WEB_BIND` (adresse LAN de l’hôte) et `WEB_PORT`. Portainer construit l’image ; avec la mise à jour automatique (*GitOps updates*, interrogation ou webhook), chaque push sur `main` redéploie le bridge. Les réglages restent dans le volume `<stack>_settings` : garder le même nom de stack pour les conserver.
 
 L’orientation OLED se règle à **0°, 90°, 180° ou 270°** et la valeur choisie est réappliquée à la reconnexion. La détection d’une rotation physique n’est pas exposée par le protocole utilisé. Pour l’allumage à distance, activer la commande réseau du Denon pendant la veille.
 

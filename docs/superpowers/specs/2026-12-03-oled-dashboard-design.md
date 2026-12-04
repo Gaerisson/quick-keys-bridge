@@ -86,3 +86,11 @@ Mesuré via le dongle : Quick Keys éteint à l’interrupteur → emplacement �
   - `followAmp` : ampli prêt → veille = `turn_off`, veille → prêt = `turn_on` (y compris quand la télécommande ou le Quick Keys change l’ampli).
   - Échec HA : message dans la WebUI, sans marquer le Denon en erreur.
 - Veille et luminosité réduite conservées (fonctionnent).
+
+## Révision D (2026-12-05, WebUI, choisie par l’utilisateur : « B + 3 »)
+
+- Intention : rendre « Enceintes actives » et « Canaux reçus » lisibles d’un coup d’œil, comme l’afficheur de l’ampli.
+- Approches montrées : A salle vue de dessus (un seul plan, anneaux pour l’entrée), B façade Denon (deux grilles compactes), C plan + barres. Choix : **B**.
+- Conception : deux grilles identiques côte à côte, « Signal reçu » (ambre, en-tête = format du signal et disposition, ex. `PCM · 5.1`) et « Enceintes » (cyan, en-tête = disposition et nombre actives). Grille 6 colonnes × 4 rangées : colonne 1 = caisson (SW/LFE, **à gauche**, demandé) ; colonnes 2–6 = la grille de la pièce (larges, avant, centre ; hauteurs rangée 1 ; surround rangée 3 ; arrières rangée 4). Seuls les canaux annoncés par le Denon sont dessinés : actif = plein, présent mais inactif = pointillé, absent = vide. Pas de fauteuil.
+- Icône : **3**, façade d’ampli épurée (fond graphite, afficheur « 5.1 », bouton cyan). Le même `web/logo.svg` sert la WebUI, l’onglet et le README GitHub.
+- Retouches WebUI (choix de Claude) : en-têtes des cartes, espacements, contrastes ; palette Graphite inchangée ; aucune fonctionnalité retirée.
