@@ -102,7 +102,10 @@ function driver() {
 
 const offlineMessage = 'Quick Keys appairé hors ligne : allume-le ou rapproche-le du dongle.';
 
-export function connectHardware(onTurn, onPress, { adapter, scanMs = 900, statusMs = 5000 } = {}) {
+// Bandeau renvoyé avant sa fin (255 s au plus) pour rester affiché en permanence.
+const BRIGHTNESS = { low: 1, full: 3 };
+
+export function connectHardware(onTurn, onPress, { adapter, scanMs = 900, statusMs = 5000, wakeMs = 1000 } = {}) {
   let desired;
   let session;
   let active;
@@ -110,7 +113,6 @@ export function connectHardware(onTurn, onPress, { adapter, scanMs = 900, status
   let stopped = false;
   let pairing = false;
   let rendered;
-  let lastOverlay;
   let rendering = false;
   let scheduled = false;
   const slots = new Map();
@@ -158,7 +160,6 @@ export function connectHardware(onTurn, onPress, { adapter, scanMs = 900, status
     if (device !== active) return;
     active = undefined;
     rendered = undefined;
-    lastOverlay = undefined;
     device.off('wheel', wheel);
     device.off('down', onPress);
     device.off('battery', battery);
@@ -210,7 +211,13 @@ export function connectHardware(onTurn, onPress, { adapter, scanMs = 900, status
     attach.then((link) => {
       if (session !== current || !link?.send || candidate.transport !== 'dongle') return;
       current.send = link.send;
-      current.poll = setInterval(() => { if (session === current) void link.send(STATUS_QUERY).catch(() => { current.failed = true; }); }, statusMs);
+      // Après une veille, le dongle ne signale le Quick Keys qu’à la requête d’état : interroger vite tant qu’il est absent.
+      let asked = 0;
+      current.poll = setInterval(() => {
+        if (session !== current || (active && Date.now() - asked < statusMs)) return;
+        asked = Date.now();
+        void link.send(STATUS_QUERY).catch(() => { current.failed = true; });
+      }, Math.min(wakeMs, statusMs));
     }).catch(() => { current.failed = true; });
   }
 
@@ -276,12 +283,14 @@ export function connectHardware(onTurn, onPress, { adapter, scanMs = 900, status
     const frame = desired;
     const device = active;
     if (!device || !frame || rendering || !['ready', 'error'].includes(hardware.state)) return;
+    const now = Date.now();
     const labels = Array.from({ length: 8 }, (_, index) => frame.labels[index] ?? '');
     const rotation = frame.rotation ?? 0;
     const rotated = rendered?.rotation !== rotation;
+    const brightness = BRIGHTNESS[frame.brightness] ?? BRIGHTNESS.full;
+    const sleep = frame.sleep ?? null;
     const labelsChanged = rotated || labels.some((label, index) => label !== rendered?.labels[index]);
-    const overlay = frame.overlay && frame.overlay !== lastOverlay && frame.overlay.expires > Date.now() ? frame.overlay : null;
-    if (!labelsChanged && rendered?.color === frame.color && !overlay) return;
+    if (!labelsChanged && rendered?.color === frame.color && rendered?.brightness === brightness && rendered?.sleep === sleep) return;
     rendering = true;
     try {
       if (rotated) await device.setDisplayOrientation(rotation / 90 + 1);
@@ -296,15 +305,11 @@ export function connectHardware(onTurn, onPress, { adapter, scanMs = 900, status
           await delay(10);
         }
       }
-      if (overlay && active === device) {
-        if (labelsChanged) await delay(180);
-        if (active === device && overlay === desired?.overlay) {
-          await device.showOverlayText(2, overlay.text);
-          lastOverlay = overlay;
-        }
-      }
+      // Économie de batterie : luminosité réduite au repos, veille du Quick Keys réglée dans la WebUI.
+      if (rendered?.brightness !== brightness) await device.setDisplayBrightness(brightness);
+      if (sleep !== null && rendered?.sleep !== sleep) await device.setSleepTimeout(sleep);
       if (active !== device) return;
-      rendered = { color: frame.color, rotation, labels };
+      rendered = { color: frame.color, rotation, labels, brightness, sleep };
       status('ready', '', session.transport);
     } catch {
       if (active !== device) return;

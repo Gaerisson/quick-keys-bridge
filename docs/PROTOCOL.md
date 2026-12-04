@@ -47,3 +47,17 @@ Testé avec succès le 2026-12-03 sur l’emplacement 2. L’emplacement 1 du do
 Aucune commande d’image n’existe, ni dans la bibliothèque publique ni dans le pilote officiel. L’écran reçoit du texte UTF‑16 : 8 caractères par touche (`02 b1 00 <touche 1-8> 00 <octets>`), un message temporaire de 32 caractères (`b1 05`/`b1 06`), le texte de démarrage (`b1 08`), la luminosité (`b1 0a`).
 
 La police affiche les blocs `▁▂▃▄▅▆▇█`, les demi-blocs et quarts de bloc, `░▒▓■□`, les flèches, les triangles, `♪♫☀★✓✗♥`, les accents et **le braille complet** (`U+2800–28FF`). Le braille donne 2×4 points par caractère, soit 16×4 points par touche. Les glyphes trop larges (`●○⚡⬤`) passent à la ligne.
+
+### Bandeau central (mesuré le 2026-12-03, via le dongle)
+
+- `showOverlayText(durée, texte)` affiche **une ligne de 32 caractères au milieu de l’écran, sur toute sa longueur**. Braille lisible. Durée de 1 à 255 s respectée, y compris après la fermeture du HID.
+- Tant qu’il est affiché, **les étiquettes des touches sont masquées**. Un nouveau bandeau remplace le précédent sans clignoter.
+- Un bandeau envoyé juste après des écritures d’étiquettes ne s’est pas affiché : le bridge n’écrit pas d’étiquette pendant un bandeau et réécrit les huit étiquettes pour revenir aux raccourcis.
+- Envoi mesuré : 8 étiquettes 133 ms, bandeau 16 caractères 21 ms, 32 caractères 64 ms.
+- Confirmé en v0.7.0 : réécrire les étiquettes annule le bandeau. Étiquettes et bandeau étant exclusifs, le bridge n’utilise plus le bandeau depuis la v0.8.0.
+
+### Relecture du volume (mesuré le 2026-12-04)
+
+- Juste après `<MainZone><Volume>…`, la lecture `globals` renvoie encore l’ancien volume pendant ~100 ms ; le subwoofer (`audio`) est relu à jour immédiatement. Le bridge n’effectue donc pas de relecture après un cran et confirme à la synchronisation suivante (1,5 s après le dernier cran).
+- Molette sans fil : un rapport `f0 … 01|02` par cran, 40 à 60 ms d’écart, aucune perte.
+- Après une veille, le dongle ne signale le retour du Quick Keys qu’en réponse à la requête d’état `02 b8 01` : le bridge l’envoie toutes les secondes tant que le Quick Keys est absent.

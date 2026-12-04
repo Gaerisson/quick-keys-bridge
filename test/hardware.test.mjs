@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { connectHardware } from '../hardware.mjs';
-import { channelLayout, compactChannels, rankModes, speakerHome } from '../display.mjs';
+import { channelLayout, modeLabel, rankModes } from '../display.mjs';
 
 test('restores screen and rotation after USB replug and keeps polling a paired dongle', async () => {
   let candidates = [];
@@ -125,17 +125,49 @@ test('pairs only with a wired Quick Keys and a dongle, pausing the session meanw
   } finally { await hw.stop(); }
 });
 
-test('packs six active 5.1 channels into two complete eight-character labels', () => {
-  const channels = ['FL', 'FR', 'C', 'LFE', 'SL', 'SR'].map(label => ({ label, active: true }));
-  assert.equal(channelLayout(channels), '5.1');
-  const lines = compactChannels(channels);
-  assert.ok(lines.every(line => line.length <= 8));
-  assert.deepEqual(lines.join(' ').split(' ').sort(), channels.map(channel => channel.label).sort());
-  assert.deepEqual(rankModes([{ name: 'Multi Ch Stereo' }, { name: 'Multi Ch In' }, { name: 'Stereo' }], '5.1').map(mode => mode.label), ['STEREO', '5.1 IN', 'MCH ST.']);
+test('dims the screen and sets the sleep delay only when they change', async () => {
+  const adapter = radioAdapter([{ identity: 'radio', device: { productId: 0x5203 }, transport: 'dongle' }]);
+  const calls = [];
+  const draw = (manager) => {
+    for (const name of ['setKeyText', 'setWheelColor', 'setDisplayBrightness', 'setSleepTimeout']) manager.draw[name] = async (...args) => calls.push([name, ...args]);
+  };
+  const hw = connectHardware(() => {}, () => {}, { adapter, scanMs: 12, statusMs: 15 });
+  const labels = ['SUB', 'VOL', 'CTR', 'SON', 'SOURCES', 'INFOS', 'MUET', 'VEILLE'];
+  try {
+    await until(() => adapter.current?.draw);
+    draw(adapter.current);
+    adapter.current.emit('connect', adapter.current.draw);
+    hw.render({ labels, color: '#123456', rotation: 0, brightness: 'full', sleep: 5 });
+    await until(() => calls.some(call => call[0] === 'setSleepTimeout'));
+    assert.deepEqual(calls.filter(call => call[0] === 'setDisplayBrightness' || call[0] === 'setSleepTimeout'), [['setDisplayBrightness', 3], ['setSleepTimeout', 5]]);
+    calls.length = 0;
+    hw.render({ labels, color: '#123456', rotation: 0, brightness: 'low', sleep: 5 });
+    await until(() => calls.length === 1);
+    assert.deepEqual(calls, [['setDisplayBrightness', 1]]);
+    hw.render({ labels, color: '#000000', rotation: 0, brightness: 'low', sleep: 0 });
+    await until(() => calls.length === 3);
+    assert.deepEqual(calls.slice(1), [['setWheelColor', 0, 0, 0], ['setSleepTimeout', 0]]);
+  } finally { await hw.stop(); }
 });
 
-test('formats active, inactive and unavailable speakers for the OLED', () => {
-  const tiles = speakerHome([{ label: 'FL', active: true }, { label: 'C', active: false }]);
-  assert.deepEqual(tiles.map(tile => tile.text), ['FL [X]', 'C [ ]', 'FR [ ]', 'SW [ ]', 'SL [ ]', 'SR [ ]']);
-  assert.ok(speakerHome(undefined).every(tile => tile.active === null && tile.text.endsWith('[?]')));
+test('asks the dongle every wake interval while the Quick Keys sleeps', async () => {
+  const adapter = radioAdapter([{ identity: 'radio', device: { productId: 0x5203 }, transport: 'dongle' }]);
+  const hw = connectHardware(() => {}, () => {}, { adapter, scanMs: 12, statusMs: 400, wakeMs: 20 });
+  try {
+    await until(() => adapter.sent.length >= 4);
+    adapter.current.emit('connect', adapter.current.draw);
+    await until(() => hw.state === 'ready');
+    const count = adapter.sent.length;
+    await delay(150);
+    assert.ok(adapter.sent.length <= count + 1, 'en ligne : rythme lent');
+  } finally { await hw.stop(); }
+});
+
+test('labels channel layouts and sound modes for the keys', () => {
+  const channels = ['FL', 'FR', 'C', 'LFE', 'SL', 'SR'].map(label => ({ label, active: true }));
+  assert.equal(channelLayout(channels), '5.1');
+  assert.deepEqual(rankModes([{ name: 'Multi Ch Stereo' }, { name: 'Multi Ch In' }, { name: 'Stereo' }], '5.1').map(mode => mode.label), ['STEREO', '5.1 IN', 'MCH ST.']);
+  assert.equal(modeLabel('Dolby Surround'), 'DOLBY');
+  assert.equal(modeLabel('Virtual'), 'VIRTUAL');
+  assert.equal(modeLabel(''), '');
 });

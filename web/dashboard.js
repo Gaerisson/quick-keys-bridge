@@ -5,8 +5,8 @@ const displayButtons = [...byId('display-selector').querySelectorAll('button')];
 const dialButtons = [...byId('dial-selector').querySelectorAll('button')];
 const writeHeaders = { 'Content-Type': 'application/json', 'X-Quick-Keys': 'config' };
 const rows = [];
-const actions = Object.entries({ none: 'Aucune', dial_sub: 'Molette · subwoofer', dial_main: 'Molette · volume principal', dial_center: 'Molette · centrale', sound_menu: 'Ouvrir les modes son', source_menu: 'Afficher les sources favorites', show_audio: 'Afficher le signal et les enceintes', mute: 'Basculer la sourdine', power: 'Allumer / mettre en veille', show_input: 'Afficher le signal entrant', show_speakers: 'Afficher les enceintes', source: 'Choisir une source', power_on: 'Allumer', standby: 'Mettre en veille' });
-const defaultActions = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'source_menu', 'show_audio', 'mute', 'power'];
+const actions = Object.entries({ none: 'Aucune', dial_sub: 'Molette · subwoofer', dial_main: 'Molette · volume principal', dial_center: 'Molette · centrale', sound_menu: 'Ouvrir les modes son', source_menu: 'Afficher les sources favorites', show_info: 'Infos : plan des enceintes, appui = jauges', mute: 'Basculer la sourdine', power: 'Allumer / mettre en veille', source: 'Choisir une source', power_on: 'Allumer', standby: 'Mettre en veille' });
+const defaultActions = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'source_menu', 'show_info', 'mute', 'power'];
 const favoriteRows = [];
 let currentSources = [];
 let sourceSignature;
@@ -16,7 +16,10 @@ const labels = { unconfigured: 'à configurer', connecting: 'connexion', ready: 
 const linkNames = { online: 'en ligne', offline: 'appairé, hors ligne', lost: 'liaison perdue' };
 const glyphPattern = /[\u2580-\u259f\u2800-\u28ff]/;
 let pairingBusy = false;
-const positions = ['FHL', 'LFE', 'CH', 'EXT', 'FHR', 'FWL', 'FL', 'C', 'FR', 'FWR', 'SHL', 'SL', 'TS', 'SR', 'SHR', '', 'SBL', 'SB', 'SBR', ''];
+// Plan de la pièce : [colonne, rangée] sur une grille 5 × 4, l’auditeur au centre de la troisième rangée.
+const heightPattern = /^(?:FH|T[FSRM]|RH|SH|[FSB]D)[LR]$/;
+const roomSpots = { FL: [1, 2], C: [3, 2], FR: [5, 2], SW: [2, 2], LFE: [2, 2], FWL: [1, 1], FWR: [5, 1], SL: [1, 3], SR: [5, 3], SBL: [2, 4], SB: [3, 4], SBR: [4, 4] };
+const spotOf = (label) => roomSpots[label] ?? (heightPattern.test(label) ? [label.endsWith('L') ? 2 : 4, 1] : null);
 
 function el(tag, text) {
   const element = document.createElement(tag);
@@ -100,69 +103,66 @@ function statusBadge(id, device, status) {
   badge.textContent = `${device} · ${labels[status.state] ?? status.state}`;
 }
 
-function channelMatrix(id, channels, order, placeholder) {
-  const matrix = byId(id);
-  const signature = JSON.stringify([channels, placeholder]);
-  if (matrix.dataset.signature === signature) return;
-  matrix.dataset.signature = signature;
-  matrix.replaceChildren();
-  if (!channels?.length) {
-    matrix.append(el('p', placeholder));
-    return;
+function showRoom(channels, layout) {
+  const plan = byId('room-plan');
+  const signature = JSON.stringify(channels ?? null);
+  if (plan.dataset.signature === signature) return;
+  plan.dataset.signature = signature;
+  const placed = new Map();
+  for (const channel of channels ?? []) {
+    const spot = spotOf(channel.label);
+    if (!spot) continue;
+    const key = spot.join(':');
+    // Hauteurs d’un même côté regroupées sur une seule case.
+    const previous = placed.get(key);
+    placed.set(key, { spot, labels: [...(previous?.labels ?? []), channel.label], active: Boolean(previous?.active || channel.active) });
   }
-  const lookup = new Map(channels.map((entry) => [entry.label, entry.active]));
-  const count = [...order].findLastIndex((name) => lookup.has(name));
-  for (const name of [...order.slice(0, count + 1), ...lookup.keys()].filter((name, index) => index <= count || !order.includes(name))) {
-    const present = lookup.has(name);
-    const tile = el('span', present ? name : '');
-    tile.className = `channel ${present ? (lookup.get(name) ? 'on' : 'off') : 'blank'}`;
-    if (present) tile.setAttribute('aria-label', `${name}, ${lookup.get(name) ? 'actif' : 'inactif'}`);
-    matrix.append(tile);
-  }
+  const speakers = [...placed.values()].map(({ spot, labels, active }) => {
+    const speaker = el('span', labels.join(' · '));
+    speaker.className = 'speaker';
+    speaker.dataset.active = String(active);
+    speaker.style.gridArea = `${spot[1]} / ${spot[0]}`;
+    speaker.setAttribute('aria-label', `${labels.join(', ')} ${active ? 'actif' : 'inactif'}`);
+    return speaker;
+  });
+  const seat = el('span');
+  seat.className = 'seat';
+  seat.setAttribute('aria-hidden', 'true');
+  plan.toggleAttribute('data-unavailable', !speakers.length);
+  plan.replaceChildren(...(speakers.length ? [seat, ...speakers] : [el('p', channels ? 'Aucune enceinte signalée' : 'Indisponible')]));
+  const active = channels?.filter(channel => channel.active).length;
+  byId('output-count').textContent = active == null ? '' : [layout, `${active} ${active === 1 ? 'active' : 'actives'}`].filter(Boolean).join(' · ');
 }
 
-function updateCount(id, channels, layout) {
-  const active = channels?.filter((channel) => channel.active).length;
-  byId(id).textContent = active == null ? '' : [layout, `${active} ${active === 1 ? 'actif' : 'actifs'}`].filter(Boolean).join(' · ');
+function showInput(channels, layout, text) {
+  const active = channels?.filter(channel => channel.active).map(channel => channel.label) ?? [];
+  const list = byId('input-channels');
+  list.replaceChildren(...(active.length ? active.map(label => { const chip = el('span', label); chip.className = 'chip'; return chip; }) : [text || (channels ? 'Aucun canal signalé' : 'Indisponible')]));
+  byId('input-count').textContent = channels ? [layout, `${active.length} ${active.length === 1 ? 'canal' : 'canaux'}`].filter(Boolean).join(' · ') : '';
 }
+
+const pageHints = {
+  sound: 'Tourne la molette pour parcourir les modes, puis clique pour appliquer.',
+  sources: 'Appuie sur la touche en face de l’entrée pour la sélectionner.',
+  meters: 'Jauges en braille : subwoofer, volume et centrale, puis la courbe du volume sur les dernières secondes.',
+};
 
 function showFrame(frame) {
   const oled = byId('oled');
-  const overlay = frame.overlay?.expires > Date.now() ? frame.overlay.text : '';
-  const signature = JSON.stringify([frame.page, frame.dial, frame.labels, frame.color, frame.rotation, overlay]);
+  const signature = JSON.stringify([frame.page, frame.dial, frame.labels, frame.color, frame.rotation, frame.brightness]);
   if (oled.dataset.signature === signature) return;
   oled.dataset.signature = signature;
   byId('device-display').style.setProperty('--ring-color', frame.color);
   byId('device-display').dataset.rotation = frame.rotation ?? 0;
   for (const button of displayButtons) button.setAttribute('aria-pressed', String(button.dataset.page === frame.page));
   for (const button of dialButtons) button.setAttribute('aria-pressed', String(button.dataset.dial === frame.dial));
-  byId('page-hint').textContent = frame.page === 'sound'
-    ? 'Tourne la molette pour parcourir les modes, puis clique pour appliquer.'
-    : frame.page === 'sources' ? 'Appuie sur la touche en face de l’entrée pour la sélectionner.'
-      : frame.page === 'audio' ? 'IN indique les canaux reçus. OUT indique les enceintes utilisées par le Denon.'
-        : frame.page === 'speakers' ? 'Sur l’OLED, [X] indique une enceinte active, [ ] une enceinte inactive et [?] un état inconnu.'
-          : frame.page === 'meters' ? 'Jauges en braille : subwoofer, volume et centrale, puis la courbe du volume sur les dernières secondes.'
-          : 'Le bouton Set fait défiler les pages. Retour ramène à l’accueil.';
-  if (overlay) {
-    const text = el('span', overlay);
-    text.className = 'overlay';
-    oled.replaceChildren(text);
-  } else if (frame.page === 'speakers' && frame.speakers) {
-    const tiles = frame.speakers.map(({ label, active }) => {
-      const tile = el('span', label);
-      tile.className = 'speaker-tile';
-      tile.dataset.active = active === null ? 'unknown' : String(active);
-      tile.setAttribute('aria-label', `${label} ${active === null ? 'indéterminé' : active ? 'actif' : 'inactif'}`);
-      return tile;
-    });
-    oled.replaceChildren(el('span', frame.labels[0]), ...tiles, el('span', frame.labels[7]));
-  } else {
-    oled.replaceChildren(...Array.from({ length: 8 }, (_, i) => {
-      const cell = el('span', frame.labels[i] || '');
-      if (glyphPattern.test(frame.labels[i] || '')) cell.className = 'glyphs';
-      return cell;
-    }));
-  }
+  byId('page-hint').textContent = pageHints[frame.page] ?? 'La touche active montre la valeur, les autres une jauge. INFOS dessine les enceintes actives. Set fait défiler les pages.';
+  oled.toggleAttribute('data-dim', frame.brightness === 'low');
+  oled.replaceChildren(...Array.from({ length: 8 }, (_, i) => {
+    const cell = el('span', frame.labels?.[i] || '');
+    if (glyphPattern.test(frame.labels?.[i] || '')) cell.className = 'glyphs';
+    return cell;
+  }));
 }
 
 for (const button of [...displayButtons, ...dialButtons]) button.addEventListener('click', async () => {
@@ -257,12 +257,10 @@ async function refresh() {
     const mainText = main && (percent ? `${relativePercent(main.value, main.min, main.max)} %` : `${levelText(main.value + main.offset)}${main.unit ? ` ${main.unit}` : ''}`);
     byId('volume').textContent = denon.audio?.mute ? 'Sourdine' : (mainText || denon.audio?.volume || '—');
     byId('center').textContent = denon.center == null ? '—' : (percent ? `${relativePercent(denon.center, -12, 12)} %` : `${levelText(denon.center)} dB`);
-    for (const key of ['source', 'signal', 'sound']) byId(key).textContent = denon.audio?.[key] || '—';
-    const empty = denon.audio ? 'Aucun canal signalé' : 'Indisponible';
-    channelMatrix('input-map', denon.audio?.input, positions, denon.audio?.inputText || empty);
-    channelMatrix('output-map', denon.audio?.speakers, positions.map((name) => name === 'LFE' ? 'SW' : name), empty);
-    updateCount('input-count', denon.audio?.input, denon.audio?.inputLayout);
-    updateCount('output-count', denon.audio?.speakers, denon.audio?.outputLayout);
+    for (const key of ['source', 'sound']) byId(key).textContent = denon.audio?.[key] || '—';
+    byId('signal').textContent = [denon.audio?.signal, denon.audio?.inputLayout].filter(Boolean).join(' · ') || '—';
+    showRoom(denon.audio?.speakers, denon.audio?.outputLayout);
+    showInput(denon.audio?.input, denon.audio?.inputLayout, denon.audio?.inputText);
     showFrame(frame);
     showLink(hardware);
   } catch {
@@ -273,10 +271,8 @@ async function refresh() {
     for (const id of ['sub', 'volume', 'center', 'source', 'signal', 'sound']) byId(id).textContent = '—';
     byId('sub-meter').hidden = true;
     showFrame({ labels: ['INDISPO'], color: '#e85d65' });
-    updateCount('input-count');
-    updateCount('output-count');
-    channelMatrix('input-map', null, positions, 'Indisponible');
-    channelMatrix('output-map', null, positions, 'Indisponible');
+    showRoom(null);
+    showInput(null);
     showLink({ state: 'error', transport: null, slots: [] });
   }
 }
@@ -292,7 +288,7 @@ form.addEventListener('submit', async (event) => {
   const values = Object.fromEntries(new FormData(form));
   values.invert = form.elements.namedItem('invert').checked;
   values.levelColors = form.elements.namedItem('levelColors').checked;
-  values.layoutVersion = 2;
+  values.layoutVersion = 3;
   values.buttons = rows.map(({ action, label, source }) => ({ action: action.value, label: label.value, source: source.value }));
   values.favorites = favoriteRows.flatMap(({ input, label }) => input.value ? [{ index: Number(input.value), label: label.value }] : []);
   save.disabled = true;
@@ -312,7 +308,7 @@ form.addEventListener('submit', async (event) => {
 async function load() {
   try {
     const config = await api('config');
-    for (const key of ['url', 'label', 'color', 'step', 'display', 'rotation']) {
+    for (const key of ['url', 'label', 'color', 'step', 'display', 'rotation', 'sleep']) {
       if (config[key] !== undefined) form.elements.namedItem(key).value = config[key];
     }
     form.elements.namedItem('invert').checked = Boolean(config.invert);

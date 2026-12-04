@@ -1,13 +1,4 @@
 const heights = /^(?:FH[LR]|T[FSR][LR]|TM[LR]|RH[LR]|SH[LR]|[FSB]D[LR]|CH|TS)$/;
-const homeSpeakers = ['FL', 'C', 'FR', 'SW', 'SL', 'SR'];
-
-export function speakerHome(channels) {
-  return homeSpeakers.map(label => {
-    const active = channels ? channels.some(channel => channel.label === label && channel.active) : null;
-    const square = active === null ? '?' : active ? 'X' : ' ';
-    return { label, active, text: `${label} [${square}]` };
-  });
-}
 
 export function channelLayout(channels) {
   if (!channels?.length) return '';
@@ -19,24 +10,6 @@ export function channelLayout(channels) {
   return bed ? `${bed}.${bass}${height ? `.${height}` : ''}` : '';
 }
 
-export function compactChannels(channels) {
-  const labels = (channels ?? []).filter(channel => channel.active).map(channel => channel.label);
-  const lines = ['', ''];
-  let shown = 0;
-  for (const label of [...labels].sort((a, b) => b.length - a.length)) {
-    const index = lines.findIndex(line => line.length + (line ? 1 : 0) + label.length <= 8);
-    if (index === -1) continue;
-    lines[index] = lines[index] ? `${lines[index]} ${label}` : label;
-    shown++;
-  }
-  if (shown < labels.length && lines[1]) {
-    const available = lines[1].split(' ');
-    if (lines[1].length > 6) available.pop();
-    lines[1] = [...available, '+'].join(' ');
-  }
-  return lines.map(line => line || (labels.length ? '' : '—'));
-}
-
 const modeDetails = [
   [/^Stereo$/i, 'STEREO'],
   [/^Multi Ch In$/i, 'MULTI IN'],
@@ -46,6 +19,12 @@ const modeDetails = [
   [/^Direct$/i, 'DIRECT'],
   [/^Pure Direct$/i, 'PURE DIR'],
 ];
+
+/** Libellé court (8 caractères) d’un mode son Denon. */
+export function modeLabel(name) {
+  if (!name) return '';
+  return modeDetails.find(([pattern]) => pattern.test(name))?.[1] ?? name.toUpperCase().slice(0, 8);
+}
 
 export function rankModes(modes, layout) {
   const match = (name) => modeDetails.findIndex(([pattern]) => pattern.test(name));

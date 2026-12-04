@@ -39,17 +39,17 @@
         <div class="panel signal-panel">
           <dl class="metadata">
             <div><dt>Source</dt><dd id="source">—</dd></div>
-            <div><dt>Format</dt><dd id="signal">—</dd></div>
+            <div><dt>Signal reçu</dt><dd id="signal">—</dd></div>
             <div><dt>Mode son</dt><dd id="sound">—</dd></div>
           </dl>
-          <div class="channel-layout">
-            <div class="channel-card">
-              <div class="channel-title"><h2>Signal d’entrée</h2><span id="input-count" class="count"></span></div>
-              <div id="input-map" class="matrix">Indisponible</div>
-            </div>
-            <div class="channel-card">
-              <div class="channel-title"><h2>Enceintes actives</h2><span id="output-count" class="count"></span></div>
-              <div id="output-map" class="matrix">Indisponible</div>
+          <div class="room-layout">
+            <figure class="room" id="room" aria-labelledby="room-title">
+              <figcaption><h2 id="room-title">Enceintes actives</h2><span id="output-count" class="count"></span></figcaption>
+              <div class="room-plan" id="room-plan" data-empty="Indisponible"></div>
+            </figure>
+            <div class="input-card">
+              <h2>Canaux reçus</h2><span id="input-count" class="count"></span>
+              <p id="input-channels" class="chips">Indisponible</p>
             </div>
           </div>
         </div>
@@ -69,10 +69,7 @@
           <h3>Écran OLED</h3>
           <div id="display-selector" class="segmented" role="group" aria-label="Page de l’écran OLED">
             <button type="button" data-page="shortcuts" aria-pressed="true">Accueil</button>
-            <button type="button" data-page="speakers" aria-pressed="false">Enceintes</button>
-            <button type="button" data-page="audio" aria-pressed="false">Audio</button>
             <button type="button" data-page="sources" aria-pressed="false">Sources</button>
-            <button type="button" data-page="input" aria-pressed="false">Entrée</button>
             <button type="button" data-page="sound" aria-pressed="false">Mode son</button>
             <button type="button" data-page="meters" aria-pressed="false">Jauges</button>
           </div>
@@ -121,8 +118,9 @@
           <label>Pas de la molette<select name="step"><option value="0.5">0,5 dB</option><option value="1">1 dB</option><option value="2">2 dB</option></select></label>
           <label>Affichage du volume<select name="display"><option value="native">Échelle du Denon</option><option value="percent">Pourcentage</option></select></label>
           <label>Couleur au niveau moyen<input name="color" type="color" value="#4ed9a7"></label>
+          <label>Veille du Quick Keys<select name="sleep"><option value="0">Jamais</option><option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="30">30 min</option></select></label>
           <label>Orientation OLED<select name="rotation"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
-          <label class="check"><input name="levelColors" type="checkbox" checked> Couleur selon le niveau du sub</label>
+          <label class="check"><input name="levelColors" type="checkbox" checked> Couleur selon le niveau réglé</label>
           <label class="check"><input name="invert" type="checkbox"> Inverser la molette</label>
         </div>
         <details class="shortcuts" open>

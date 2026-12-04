@@ -56,7 +56,7 @@ export async function createApp({ dataDir, password, hardwareFactory = connectHa
     void bridge.refresh();
   }
   const poll = setInterval(() => void bridge.refresh(), 1500);
-  const flush = setInterval(() => void bridge.refresh(false), 55);
+  const flush = setInterval(() => { bridge.tick(); void bridge.refresh(false); }, 55);
   let saving = false;
 
   const server = createServer(async (request, response) => {

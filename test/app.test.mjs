@@ -26,9 +26,10 @@ test('opens the LAN dashboard without credentials and accepts same-origin displa
     });
     assert.equal((await request('http://other.example', 'input')).status, 403);
     assert.equal((await request(url, 'invalid')).status, 400);
-    assert.equal((await request(url, 'speakers')).status, 200);
+    assert.equal((await request(url, 'speakers')).status, 400);
+    assert.equal((await request(url, 'info')).status, 200);
     const status = await (await fetch(`${url}/api/status`)).json();
-    assert.deepEqual(status.frame.labels, ['RETOUR', 'FL [?]', 'C [?]', 'FR [?]', 'SW [?]', 'SL [?]', 'SR [?]', 'AUDIO']);
+    assert.equal(status.frame.page, 'meters');
   } finally {
     await new Promise((resolve) => app.close(resolve));
     await rm(dataDir, { recursive: true, force: true });
@@ -116,7 +117,7 @@ test('configures the receiver and turns physical callbacks into bounded commands
     const payload = JSON.stringify({ url: `${avrUrl}/#/audio`, color: '#123456', buttons: [{ action: 'mute', label: 'Silence' }] });
     const read = async () => (await fetch(`${url}/api/status`, { headers: auth })).json();
     async function until(match) {
-      for (let attempt = 0; attempt < 50; attempt++) {
+      for (let attempt = 0; attempt < 100; attempt++) {
         const result = await read();
         if (match(result)) return result;
         await delay(40);
@@ -124,7 +125,7 @@ test('configures the receiver and turns physical callbacks into bounded commands
       throw new Error('Status did not converge');
     }
     assert.equal((await fetch(`${url}/api/status`)).status, 401);
-    assert.match(await (await fetch(url, { headers: auth })).text(), /Enceintes actives/);
+    assert.match(await (await fetch(url, { headers: auth })).text(), /Quick Keys/);
     assert.equal((await fetch(`${url}/api/config`, { method: 'PUT', headers: auth, body: payload })).status, 403);
     const saved = await fetch(`${url}/api/config`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json', 'X-Quick-Keys': 'config' }, body: payload });
     assert.equal(saved.status, 200);
@@ -133,26 +134,24 @@ test('configures the receiver and turns physical callbacks into bounded commands
     assert.equal(initial.frame.color, '#23c9e8');
     assert.equal(initial.frame.page, 'shortcuts');
     assert.equal(initial.frame.labels[0], 'Silence');
-    assert.equal(initial.frame.speakers, undefined);
-    press(8);
-    const { frame: speakers } = await read();
-    assert.equal(speakers.page, 'speakers');
-    assert.deepEqual(speakers.labels, ['RETOUR', 'FL [ ]', 'C [ ]', 'FR [ ]', 'SW [X]', 'SL [ ]', 'SR [ ]', 'AUDIO']);
+    press(5);
+    assert.equal((await read()).frame.page, 'meters');
     press(0);
-    assert.equal((await read()).frame.page, 'shortcuts');
     press(8);
-    press(7);
-    assert.deepEqual((await read()).frame.labels, ['RETOUR', 'PCM', 'IN —', 'LFE', '', 'OUT —', 'SW', '']);
-    press(8);
-    assert.deepEqual((await read()).frame.labels, ['RETOUR', '>PC', 'TV']);
+    const sources = (await read()).frame;
+    assert.deepEqual(sources.labels, ['RETOUR', '>PC', 'TV']);
     press(2);
     await until(({ frame }) => frame.page === 'shortcuts' && commands.length);
     assert.equal(commands.shift(), '<Source zone="1" index="6"></Source>');
-    press(8);
     turn(1);
+    await delay(120);
     turn(1);
-    const updated = await until(({ denon }) => denon.value === -3);
-    assert.equal(updated.frame.overlay.text, 'SUB -3 dB ⣿⣿⣿⠀⠀⠀⠀⠀');
+    const optimistic = await read();
+    assert.equal(optimistic.denon.value, -3);
+    assert.equal(optimistic.frame.labels[0], 'Silence');
+    // Chaque cran espacé part aussitôt : on ne garde que la dernière valeur envoyée.
+    const updated = await until(() => commands.at(-1) === '<SubwooferLevel1>-30</SubwooferLevel1>');
+    commands.splice(0, commands.length - 1);
     assert.equal(updated.frame.color, '#123456');
     const meters = await (await fetch(`${url}/api/display`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json', 'X-Quick-Keys': 'config' }, body: JSON.stringify({ page: 'meters' }) })).json();
     assert.equal(meters.frame.page, 'meters');
@@ -165,16 +164,18 @@ test('configures the receiver and turns physical callbacks into bounded commands
     for (let attempt = 0; commands.length < 2 && attempt < 50; attempt++) await delay(40);
     assert.deepEqual(commands, ['<SubwooferLevel1>-30</SubwooferLevel1>', '<MainZone><Mute>1</Mute></MainZone>']);
     sub = 120;
-    turn(1);
     await until(({ denon }) => denon.value === 12);
+    turn(1);
+    await delay(200);
     assert.equal(commands.length, 2);
     press(1);
     turn(1);
-    await until(({ denon, frame }) => denon.main.value === 63.5 && frame.dial === 'main');
+    await until(({ denon, frame }) => denon.main.value === 63.5 && frame.dial === 'main' && commands.length === 3);
     assert.equal(commands.at(-1), '<MainZone><Volume>635</Volume></MainZone>');
     press(2);
+    await delay(120);
     turn(-1);
-    await until(({ denon, frame }) => denon.center === -0.5 && frame.dial === 'center');
+    await until(({ denon, frame }) => denon.center === -0.5 && frame.dial === 'center' && commands.length === 4);
     assert.equal(commands.at(-1), '<Speaker index="0">-5</Speaker>');
     press(3);
     await until(({ denon, frame }) => denon.modes.length === 2 && frame.page === 'sound');
@@ -202,5 +203,5 @@ test('formats percentages against the actual range and migrates only blank legac
   assert.equal(legacy.buttons[0].label, 'Son');
   assert.equal(legacy.buttons[1].action, 'dial_main');
   assert.equal(validateConfig({ ...legacy, buttons: [{ action: 'none' }] }).buttons[0].action, 'none');
-  assert.equal(validateConfig({ ...legacy, buttons: [{ action: 'show_levels', label: 'NIVEAUX' }] }).buttons[0].action, 'show_audio');
+  assert.equal(validateConfig({ ...legacy, buttons: [{ action: 'show_levels', label: 'NIVEAUX' }] }).buttons[0].action, 'show_info');
 });
