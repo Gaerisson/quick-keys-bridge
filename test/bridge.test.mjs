@@ -169,6 +169,26 @@ test('switching the Quick Keys off or on switches the receiver, except on an emp
   assert.deepEqual(off.denon.runs, []);
 });
 
+test('the dongle reports a switched-off Quick Keys as lost for a second before offline', async () => {
+  // Relevé sur PX1 : extinction = online → lost (4) → offline (5) une seconde plus tard.
+  let now = 1_000_000;
+  const denon = fakeDenon();
+  const bridge = new Bridge(() => {}, () => now, () => denon, async () => {});
+  bridge.configure(validateConfig({ url: 'http://avr.local' }));
+  bridge.observeQuickKeys({ radio: 'online', battery: 99 });
+  bridge.observeQuickKeys({ radio: 'lost', battery: 99 });
+  now += 1000;
+  bridge.observeQuickKeys({ radio: 'offline', battery: 99 });
+  await bridge.refresh();
+  assert.deepEqual(denon.runs, ['standby']);
+  bridge.observeQuickKeys({ radio: 'online', battery: 95 });
+  bridge.observeQuickKeys({ radio: 'lost', battery: 95 });
+  now += 60_000;
+  bridge.observeQuickKeys({ radio: 'offline', battery: 95 });
+  await bridge.refresh();
+  assert.deepEqual(denon.runs, ['standby', 'power_on'], 'longtemps hors de portée : pas de mise en veille');
+});
+
 test('the Set button can toggle a Home Assistant switch that also follows the receiver', async () => {
   const ha = { url: 'http://ha.local:8123', token: 'test-token', entity: 'switch.subwoofer', followAmp: true };
   const { bridge, denon, calls } = linked({ setButton: 'ha_toggle', ha });

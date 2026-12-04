@@ -9,6 +9,8 @@ const previousDefaults = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 
 const defaults = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'source_menu', 'show_info', 'mute', 'battery'];
 // Une extinction du Quick Keys à batterie quasi vide n’éteint pas l’ampli.
 const EMPTY_BATTERY = 5;
+// À l’extinction, le dongle signale le Quick Keys « lost » environ une seconde avant « offline ».
+const SWITCH_OFF_MS = 5_000;
 const legacyInfo = ['show_levels', 'show_audio', 'show_input', 'show_speakers'];
 const QUIET_MS = 1500;
 const DIM_MS = 30_000;
@@ -140,7 +142,7 @@ export class Bridge {
   #clock;
   #lastTurn = 0;
   #lastActivity = 0;
-  #quickKeys = { radio: null, battery: null };
+  #quickKeys = { radio: null, battery: null, lostAt: null };
   #homeAssistant;
   #haError = '';
   status = emptyStatus('unconfigured');
@@ -231,9 +233,12 @@ export class Bridge {
    */
   observeQuickKeys({ radio = null, battery = null } = {}) {
     const previous = this.#quickKeys;
-    this.#quickKeys = { radio, battery: battery ?? previous.battery };
+    const now = this.#clock();
+    const lostAt = radio !== 'lost' ? null : previous.radio === 'online' ? now : previous.lostAt;
+    this.#quickKeys = { radio, battery: battery ?? previous.battery, lostAt };
     if (this.#config?.followQuickKeys && previous.radio && radio && previous.radio !== radio) {
-      if (previous.radio === 'online' && radio === 'offline' && !(previous.battery !== null && previous.battery <= EMPTY_BATTERY)) this.#queue({ action: 'standby' });
+      const switchedOff = previous.radio === 'online' || (previous.radio === 'lost' && previous.lostAt !== null && now - previous.lostAt <= SWITCH_OFF_MS);
+      if (radio === 'offline' && switchedOff && !(previous.battery !== null && previous.battery <= EMPTY_BATTERY)) this.#queue({ action: 'standby' });
       else if (previous.radio === 'offline' && radio === 'online') this.#queue({ action: 'power_on' });
     }
     if (this.#config?.buttons.some(button => button.action === 'battery') && this.#quickKeys.battery !== previous.battery) this.#show();

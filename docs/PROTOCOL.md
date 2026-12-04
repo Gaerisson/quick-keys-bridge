@@ -61,3 +61,4 @@ La police affiche les blocs `▁▂▃▄▅▆▇█`, les demi-blocs et quarts
 - Juste après `<MainZone><Volume>…`, la lecture `globals` renvoie encore l’ancien volume pendant ~100 ms ; le subwoofer (`audio`) est relu à jour immédiatement. Le bridge n’effectue donc pas de relecture après un cran et confirme à la synchronisation suivante (1,5 s après le dernier cran).
 - Molette sans fil : un rapport `f0 … 01|02` par cran, 40 à 60 ms d’écart, aucune perte.
 - Après une veille, le dongle ne signale le retour du Quick Keys qu’en réponse à la requête d’état `02 b8 01` : le bridge l’envoie toutes les secondes tant que le Quick Keys est absent.
+- Extinction du Quick Keys (relevé sur PX1) : état `4` (perdu) puis `5` (hors ligne) une seconde plus tard. Le bridge traite « perdu → hors ligne » en moins de 5 s comme une extinction ; un « perdu » prolongé reste une sortie de portée.
