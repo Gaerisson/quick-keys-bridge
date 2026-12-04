@@ -1,6 +1,6 @@
 // Dessins braille des étiquettes du Quick Keys (8 caractères par touche, 4 points de haut).
 // Le milieu de l’écran n’est plus utilisé : il masque les étiquettes (voir docs/PROTOCOL.md).
-import { canvas, hbar } from './glyphs.mjs';
+import { canvas } from './glyphs.mjs';
 
 /**
  * Grille de la pièce, identique à la WebUI : 5 colonnes × 4 rangées.
@@ -49,10 +49,4 @@ export function infoLabel(channels, layout = '') {
   const compact = speakerPlan(channels, 'compact').replace(/⠀+$/, '');
   const fitting = [`${compact} ${layout}`, `${compact}${layout}`].find(label => label.length <= 8);
   return fitting ?? medium;
-}
-
-/** Touche de réglage inactive : nom suivi d’une jauge de 4 caractères (8 colonnes de points). */
-export function gaugeLabel(name, fraction) {
-  if (typeof fraction !== 'number' || !Number.isFinite(fraction)) return name.slice(0, 8);
-  return `${name.slice(0, 4)}${hbar(fraction, 4)}`;
 }

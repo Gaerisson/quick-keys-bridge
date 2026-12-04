@@ -94,3 +94,12 @@ Mesuré via le dongle : Quick Keys éteint à l’interrupteur → emplacement �
 - Conception : deux grilles identiques côte à côte, « Signal reçu » (ambre, en-tête = format du signal et disposition, ex. `PCM · 5.1`) et « Enceintes » (cyan, en-tête = disposition et nombre actives). Grille 6 colonnes × 4 rangées : colonne 1 = caisson (SW/LFE, **à gauche**, demandé) ; colonnes 2–6 = la grille de la pièce (larges, avant, centre ; hauteurs rangée 1 ; surround rangée 3 ; arrières rangée 4). Seuls les canaux annoncés par le Denon sont dessinés : actif = plein, présent mais inactif = pointillé, absent = vide. Pas de fauteuil.
 - Icône : **3**, façade d’ampli épurée (fond graphite, afficheur « 5.1 », bouton cyan). Le même `web/logo.svg` sert la WebUI, l’onglet et le README GitHub.
 - Retouches WebUI (choix de Claude) : en-têtes des cartes, espacements, contrastes ; palette Graphite inchangée ; aucune fonctionnalité retirée.
+
+## Révision E (2026-12-05, écran, demandée par l’utilisateur)
+
+- Touche de molette active : repère `►` au lieu de `>` (la police affiche les triangles).
+- Autres touches de réglage : valeur texte (`SUB 29%`, `VOL 51%`, selon l’unité choisie) au lieu de la jauge braille.
+- Page Infos (texte seul, plus de jauges ni de courbe) : RETOUR, source, signal + canaux reçus (`PCM 5.1`), sortie (`OUT 5.1`), mode son, SUB, VOL, batterie.
+- Appui long (≥ 0,7 s) sur une touche de molette : remet le niveau à sa référence. Sub et centrale → 0 dB ; volume → « volume de référence » réglé dans la WebUI (en % de la plage, vide = rien). L’appui court garde son effet (choisir la molette).
+- Batterie faible : à 15 % ou moins, l’anneau clignote (1 s allumé, 1 s éteint ; ambre si l’ampli est en veille).
+- Idées écartées pour l’instant : préréglages FILM/NUIT, mode nuit Denon, minuterie de veille.

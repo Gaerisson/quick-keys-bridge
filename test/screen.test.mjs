@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { gaugeLabel, infoLabel, speakerPlan } from '../screen.mjs';
+import { infoLabel, speakerPlan } from '../screen.mjs';
 
 const channels = (active) => ['FL', 'C', 'FR', 'SL', 'SR', 'SW', 'SBL', 'SBR', 'FHL', 'FHR'].map(label => ({ label, active: active.includes(label) }));
 const surround = ['FL', 'C', 'FR', 'SL', 'SR', 'SW'];
@@ -24,11 +24,4 @@ test('fits the plan and layout on the INFOS key, compact when the layout is long
   assert.ok(infoLabel(channels([...surround, 'FHL', 'FHR', 'SBL', 'SBR']), '7.1.2').length <= 8);
   assert.equal(infoLabel(null, '2.0'), 'INFO 2.0');
   assert.equal(infoLabel([], ''), 'INFOS');
-});
-
-test('draws an inactive level key as its name and a four-character gauge', () => {
-  assert.equal(gaugeLabel('VOL', 0.5), 'VOL⣿⣿⠀⠀');
-  assert.equal(gaugeLabel('SUB', 0), 'SUB⠀⠀⠀⠀');
-  assert.equal(gaugeLabel('CTR', null), 'CTR');
-  assert.ok(gaugeLabel('SUBWOOFER', 1).length <= 8);
 });

@@ -19,17 +19,58 @@ function setup(input = {}) {
   return { bridge, advance(ms) { now += ms; bridge.tick(); }, frame: () => bridge.frame };
 }
 
-test('draws gauges on the level keys, the speaker plan on INFOS, and never covers the keys', () => {
-  const { bridge, advance, frame } = setup();
-  assert.deepEqual(frame().labels, ['>SUB-4', 'VOL⣿⡇⠀⠀', 'CTR⣿⣿⠀⠀', 'DOLBY', 'SRC PC', '⠀⠇⠂⠆⠀5.1', 'MUET', 'BAT —']);
+test('marks the active dial with ► and shows the other levels as text, never braille', () => {
+  const { bridge, frame } = setup();
+  assert.deepEqual(frame().labels.slice(0, 3), ['►SUB-4', 'VOL-38dB', 'CTR 0dB']);
   bridge.selectDial('main');
-  assert.deepEqual(frame().labels.slice(0, 2), ['SUB⣿⡇⠀⠀', '>VOL-38']);
+  assert.deepEqual(frame().labels.slice(0, 2), ['SUB -4dB', '►VOL-38']);
   bridge.turn(1);
   assert.equal(frame().labels[1], 'VOL-37.5');
-  advance(60_000);
+  const percent = setup({ display: 'percent' });
+  assert.deepEqual(percent.frame().labels.slice(0, 3), ['►SUB33%', 'VOL 43%', 'CTR 50%']);
   assert.equal('middle' in frame(), false);
+});
+
+test('the INFOS page lists source, signal, output, mode, levels and battery as plain text', () => {
+  const { bridge, frame } = setup({ display: 'percent' });
+  bridge.status = { ...bridge.status, audio: { ...bridge.status.audio, signal: 'PCM', inputLayout: '5.1' } };
+  bridge.observeQuickKeys({ radio: 'online', battery: 64 });
   bridge.press(5);
   assert.equal(frame().page, 'meters');
+  assert.deepEqual(frame().labels, ['RETOUR', 'SRC PC', 'PCM 5.1', 'OUT 5.1', 'DOLBY', 'SUB 33%', 'VOL 43%', 'BAT 64%']);
+  assert.ok(frame().labels.every(label => !/[⠀-⣿]/.test(label)), 'pas de braille');
+});
+
+test('a long press on a dial key resets that level; a short press only selects it', () => {
+  const { bridge, advance } = setup({ holdVolume: 40 });
+  bridge.press(0);
+  advance(300);
+  bridge.release(0);
+  advance(1000);
+  assert.equal(bridge.status.value, -4, 'appui court : aucun changement');
+  bridge.press(0);
+  advance(800);
+  assert.equal(bridge.status.value, 0, 'appui long : sub à 0 dB');
+  bridge.release(0);
+  bridge.press(1);
+  advance(800);
+  assert.equal(bridge.status.main.value, 39, 'volume de référence : 40 % de 0–98');
+  bridge.release(1);
+  const none = setup();
+  none.bridge.selectDial('main');
+  none.bridge.press(1);
+  none.advance(800);
+  assert.equal(none.bridge.status.main.value, 42, 'sans volume de référence : rien');
+  assert.throws(() => validateConfig({ url: 'http://avr.local', holdVolume: 120 }), /référence/);
+});
+
+test('the ring blinks when the Quick Keys battery is at 15 % or less', () => {
+  const { bridge, advance, frame } = setup();
+  bridge.observeQuickKeys({ radio: 'online', battery: 50 });
+  const colors = () => { const seen = new Set(); for (let i = 0; i < 4; i++) { advance(500); seen.add(frame().color); } return [...seen]; };
+  assert.deepEqual(colors(), ['#23c9e8']);
+  bridge.observeQuickKeys({ radio: 'online', battery: 12 });
+  assert.deepEqual(colors().sort(), ['#000000', '#23c9e8'].sort());
 });
 
 test('the ring is off in standby, red when muted, and follows the level being set', () => {

@@ -20,21 +20,21 @@ Le bridge tourne sur un hôte Docker Linux et communique directement avec le Den
 
 | Touche par défaut | Action |
 | --- | --- |
-| `SUB`, `VOL`, `CTR` | Assigne la molette au caisson, au volume principal ou à la centrale. `>` indique le réglage actif. |
+| `SUB`, `VOL`, `CTR` | Assigne la molette au caisson, au volume principal ou à la centrale. `►` indique le réglage actif ; un **appui long** remet ce réglage à sa référence (sub et centrale à 0 dB, volume au « volume de référence » de la WebUI). |
 | `SON` | Montre le mode son actuel (`DOLBY`, `MCH ST.`…). Parcourt les modes annoncés par le Denon, en commençant par Stéréo et les modes multicanaux usuels. Clique sur la molette pour appliquer. |
 | `SOURCES` | Montre la source actuelle (`SRC PC`). Choisit une entrée favorite. Appuie sur la touche en face de son nom. |
-| `INFOS` | Dessine les enceintes actives en braille, un point par enceinte, avec le format (`⠀⠇⠂⠆⠀5.1`, ou `⠹⠲⠁5.1.2` en version compacte). Un appui ouvre les Jauges. |
+| `INFOS` | Dessine les enceintes actives en braille, un point par enceinte, avec le format (`⠀⠇⠂⠆⠀5.1`, ou `⠹⠲⠁5.1.2` en version compacte). Un appui ouvre la page Infos. |
 | `MUET` | Bascule la sourdine (`SON OFF` quand le son est coupé). |
 | `BAT` | Batterie du Quick Keys (`BAT 99%`, `BAT!8%` à 15 % ou moins). L’action « Allumer / mettre en veille » reste assignable à une touche. |
-| `Set` | Fait défiler Accueil, Sources, Mode son et Jauges, ou bascule une entité Home Assistant (réglage). `RETOUR` ramène à l’accueil. |
+| `Set` | Fait défiler Accueil, Sources, Mode son et Infos, ou bascule une entité Home Assistant (réglage). `RETOUR` ramène à l’accueil. |
 
 Dans la WebUI, tu peux réaffecter les huit touches, nommer et ordonner les entrées favorites, choisir le pas de la molette, orienter l’OLED et sélectionner l’affichage natif ou en pourcentage. Le niveau général respecte la limite du Denon. Pour le caisson et la centrale, **50 % correspond à 0 dB**.
 
 ## Écrans OLED
 
-**Touches toujours visibles.** Le milieu de l’écran n’est pas utilisé (il masquerait les touches). La touche que la molette contrôle montre sa valeur (`>SUB42%`), les deux autres une jauge braille (`VOL⣿⡇⠀⠀`). `SON` montre le mode, `SOURCES` la source, `MUET` devient `SON OFF` en sourdine. Le plan braille reprend la grille de la WebUI : caisson en haut, puis avant G / centre / avant D, surround, arrières ; hauteurs sur les côtés.
+**Touches toujours visibles.** Le milieu de l’écran n’est pas utilisé (il masquerait les touches). La touche que la molette contrôle montre sa valeur (`►SUB42%`), les deux autres leur valeur en texte (`VOL 51%`). `SON` montre le mode, `SOURCES` la source, `MUET` devient `SON OFF` en sourdine. Le plan braille reprend la grille de la WebUI : caisson en haut, puis avant G / centre / avant D, surround, arrières ; hauteurs sur les côtés.
 
-**Anneau.** Couleur selon le niveau réglé par la molette (bleu → cyan → couleur moyenne → ambre → rouge), rouge vif en sourdine, éteint quand le Denon est en veille.
+**Anneau.** Couleur selon le niveau réglé par la molette (bleu → cyan → couleur moyenne → ambre → rouge), rouge vif en sourdine, éteint quand le Denon est en veille. Il clignote quand la batterie du Quick Keys passe à 15 % ou moins.
 
 **Molette.** Un pas par cran quand tu la tournes lentement ; ×2 puis ×4 quand les crans s’enchaînent (moins de 100 puis 50 ms).
 
@@ -47,13 +47,13 @@ Dans la WebUI, tu peux réaffecter les huit touches, nommer et ordonner les entr
 | **Accueil** | Les huit raccourcis configurés dans la WebUI, avec leurs informations. |
 | **Sources** | Favoris comme `PC` et `TV`, avec `>` sur la source utilisée. |
 | **Mode son** | Mode proposé, mode actuel et disposition de sortie, selon les données que l’ampli renvoie. |
-| **Jauges** | Barres braille du caisson, du volume et de la centrale, puis courbe du volume sur les dernières secondes. |
+| **Infos** | En texte : source (`SRC PC`), signal reçu (`PCM 5.1`, `DD+ 5.1`), sortie (`OUT 5.1`), mode son, caisson, volume, batterie. |
 
 La molette affiche aussitôt la valeur visée et l’envoie au Denon, sans attendre sa réponse ; la synchronisation périodique patiente pendant qu’elle tourne.
 
 Un film stéréo peut alimenter plusieurs enceintes si le Denon utilise un mode de traitement multicanal. L’anneau change de couleur selon le niveau réglé, avec une couleur moyenne réglable.
 
-L’écran n’accepte que du texte : ni la bibliothèque ni le pilote Xencelabs n’exposent de commande d’image. Sa police contient toutefois le braille Unicode, soit 2 × 4 points par caractère et 16 × 4 points par touche. Le bridge s’en sert comme de pseudo-pixels pour le plan des enceintes, les jauges, la courbe et la barre affichée en tournant la molette. Détails dans [docs/PROTOCOL.md](docs/PROTOCOL.md).
+L’écran n’accepte que du texte : ni la bibliothèque ni le pilote Xencelabs n’exposent de commande d’image. Sa police contient toutefois le braille Unicode, soit 2 × 4 points par caractère et 16 × 4 points par touche. Le bridge s’en sert comme de pseudo-pixels pour le plan des enceintes de la touche `INFOS`. Détails dans [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Home Assistant (optionnel)
 

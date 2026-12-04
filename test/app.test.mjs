@@ -155,10 +155,10 @@ test('configures the receiver and turns physical callbacks into bounded commands
     assert.equal(updated.frame.color, '#123456');
     const meters = await (await fetch(`${url}/api/display`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json', 'X-Quick-Keys': 'config' }, body: JSON.stringify({ page: 'meters' }) })).json();
     assert.equal(meters.frame.page, 'meters');
-    assert.deepEqual(meters.frame.labels.slice(0, 4), ['RETOUR', 'SUB -3dB', '⣿⣿⣿⠀⠀⠀⠀⠀', 'VOL 63']);
+    assert.equal(meters.frame.labels[0], 'RETOUR');
+    assert.deepEqual(meters.frame.labels.slice(5, 7), ['SUB -3dB', 'VOL 63']);
     assert.equal(meters.frame.labels.length, 8);
-    assert.ok(meters.frame.labels.every(label => label.length <= 8));
-    assert.match(meters.frame.labels[7], /^[⠀-⣿]{8}$/);
+    assert.ok(meters.frame.labels.every(label => label.length <= 8 && !/[⠀-⣿]/.test(label)), 'Infos en texte, sans braille');
     press(0);
     press(0);
     for (let attempt = 0; commands.length < 2 && attempt < 50; attempt++) await delay(40);

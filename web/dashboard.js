@@ -5,7 +5,7 @@ const displayButtons = [...byId('display-selector').querySelectorAll('button')];
 const dialButtons = [...byId('dial-selector').querySelectorAll('button')];
 const writeHeaders = { 'Content-Type': 'application/json', 'X-Quick-Keys': 'config' };
 const rows = [];
-const actions = Object.entries({ none: 'Aucune', dial_sub: 'Molette · subwoofer', dial_main: 'Molette · volume principal', dial_center: 'Molette · centrale', sound_menu: 'Ouvrir les modes son', source_menu: 'Afficher les sources favorites', show_info: 'Infos : plan des enceintes, appui = jauges', mute: 'Basculer la sourdine', power: 'Allumer / mettre en veille', source: 'Choisir une source', power_on: 'Allumer', standby: 'Mettre en veille', battery: 'Batterie du Quick Keys', ha_toggle: 'Basculer l’entité Home Assistant' });
+const actions = Object.entries({ none: 'Aucune', dial_sub: 'Molette · subwoofer', dial_main: 'Molette · volume principal', dial_center: 'Molette · centrale', sound_menu: 'Ouvrir les modes son', source_menu: 'Afficher les sources favorites', show_info: 'Infos : plan des enceintes, appui = page Infos', mute: 'Basculer la sourdine', power: 'Allumer / mettre en veille', source: 'Choisir une source', power_on: 'Allumer', standby: 'Mettre en veille', battery: 'Batterie du Quick Keys', ha_toggle: 'Basculer l’entité Home Assistant' });
 const defaultActions = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'source_menu', 'show_info', 'mute', 'battery'];
 const favoriteRows = [];
 let currentSources = [];
@@ -150,7 +150,7 @@ function showInput(channels, layout, text, signal) {
 const pageHints = {
   sound: 'Tourne la molette pour parcourir les modes, puis clique pour appliquer.',
   sources: 'Appuie sur la touche en face de l’entrée pour la sélectionner.',
-  meters: 'Jauges en braille : subwoofer, volume et centrale, puis la courbe du volume sur les dernières secondes.',
+  meters: 'Infos : source, signal reçu, sortie, mode son, subwoofer, volume et batterie du Quick Keys.',
 };
 
 function showFrame(frame) {
@@ -294,6 +294,7 @@ form.addEventListener('submit', async (event) => {
   values.invert = form.elements.namedItem('invert').checked;
   values.levelColors = form.elements.namedItem('levelColors').checked;
   values.followQuickKeys = form.elements.namedItem('followQuickKeys').checked;
+  values.holdVolume = values.holdVolume === '' ? null : Number(values.holdVolume);
   values.ha = { url: values.haUrl.trim(), entity: values.haEntity.trim(), token: values.haToken.trim(), followAmp: form.elements.namedItem('haFollowAmp').checked };
   for (const key of ['haUrl', 'haEntity', 'haToken', 'haFollowAmp']) delete values[key];
   values.layoutVersion = 4;
@@ -319,6 +320,7 @@ async function load() {
   try {
     const config = await api('config');
     form.elements.namedItem('followQuickKeys').checked = config.followQuickKeys !== false;
+    form.elements.namedItem('holdVolume').value = config.holdVolume ?? '';
     form.elements.namedItem('haUrl').value = config.ha?.url ?? '';
     form.elements.namedItem('haEntity').value = config.ha?.entity ?? '';
     form.elements.namedItem('haFollowAmp').checked = Boolean(config.ha?.followAmp);

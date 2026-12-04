@@ -1,8 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { Denon, actions } from './denon.mjs';
 import { channelLayout, modeLabel, rankModes } from './display.mjs';
-import { hbar, plot } from './glyphs.mjs';
-import { gaugeLabel, infoLabel } from './screen.mjs';
+import { infoLabel } from './screen.mjs';
 import { ENTITY, callHomeAssistant } from './homeassistant.mjs';
 
 const previousDefaults = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'mute', 'power', 'show_input', 'show_speakers'];
@@ -14,6 +13,8 @@ const SWITCH_OFF_MS = 5_000;
 const legacyInfo = ['show_levels', 'show_audio', 'show_input', 'show_speakers'];
 const QUIET_MS = 1500;
 const DIM_MS = 30_000;
+const HOLD_MS = 700;
+const LOW_BATTERY = 15;
 const SLEEP_CHOICES = [0, 2, 5, 10, 30];
 const OFF = '#000000';
 const AMBER = '#e9a23b';
@@ -67,11 +68,13 @@ export function validateConfig(input) {
   });
   const sleep = Number(input.sleep ?? 5);
   if (!SLEEP_CHOICES.includes(sleep)) throw new Error('Délai de veille du Quick Keys invalide.');
+  const holdVolume = input.holdVolume === null || input.holdVolume === undefined || input.holdVolume === '' ? null : Number(input.holdVolume);
+  if (holdVolume !== null && !(Number.isFinite(holdVolume) && holdVolume >= 0 && holdVolume <= 100)) throw new Error('Volume de référence invalide (0 à 100 %).');
   const ha = validateHomeAssistant(input.ha);
   const setButton = input.setButton ?? 'pages';
   if (!['pages', 'ha_toggle'].includes(setButton)) throw new Error('Action du bouton Set invalide.');
   if ((setButton === 'ha_toggle' || buttons.some(button => button.action === 'ha_toggle')) && !ha) throw new Error('Configure Home Assistant (adresse, jeton, entité) avant de lui confier un bouton.');
-  return { url: url.origin, label, color, step, display, rotation, sleep, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, followQuickKeys: input.followQuickKeys !== false, setButton, ha, layoutVersion: 4, buttons };
+  return { url: url.origin, label, color, step, display, rotation, sleep, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, followQuickKeys: input.followQuickKeys !== false, holdVolume, setButton, ha, layoutVersion: 4, buttons };
 }
 
 /** Home Assistant optionnel : null si non renseigné, sinon adresse, jeton, entité et suivi de l’ampli. */
@@ -117,6 +120,16 @@ export function levelFraction(level) {
   return Math.max(0, Math.min(1, (level.value - level.min) / (level.max - level.min)));
 }
 
+const signalNames = [[/atmos/i, 'ATMOS'], [/truehd/i, 'THD'], [/(dolby digital|dd)\s*(plus|\+)/i, 'DD+'], [/dolby digital|^dd\b/i, 'DD'], [/dts:?x/i, 'DTS:X'], [/dts[- ]?hd/i, 'DTS-HD'], [/dts/i, 'DTS'], [/pcm/i, 'PCM']];
+
+/** Signal reçu sur 8 caractères : format abrégé + disposition des canaux (`PCM 5.1`, `DD+ 5.1`). */
+export function signalLabel(signal, layout = '') {
+  if (!signal) return '';
+  const name = signalNames.find(([pattern]) => pattern.test(signal))?.[1] ?? signal.toUpperCase();
+  if (!layout) return name.slice(0, 8);
+  return [`${name} ${layout}`, `${name}${layout}`].find(text => text.length <= 8) ?? name.slice(0, 8);
+}
+
 /** Nom + valeur sur 8 caractères : retire l’espace puis l’unité si nécessaire. */
 function fitLevel(name, level, display) {
   if (!level) return `${name} —`;
@@ -138,7 +151,7 @@ export class Bridge {
   #page = 'shortcuts';
   #dial = 'sub';
   #modeIndex = null;
-  #history = [];
+  #held = null;
   #clock;
   #lastTurn = 0;
   #lastActivity = 0;
@@ -159,7 +172,6 @@ export class Bridge {
     this.#nextAudio = 0;
     this.#nextSources = 0;
     this.#modeIndex = null;
-    this.#history = [];
     this.status = emptyStatus('connecting');
     this.#show();
   }
@@ -195,6 +207,7 @@ export class Bridge {
 
   press(key) {
     this.#lastActivity = this.#clock();
+    this.#held = { key, at: this.#lastActivity, done: false };
     if (key === 8) {
       if (this.#config?.setButton === 'ha_toggle') return this.#queue({ action: 'ha_toggle' });
       return this.selectPage(pages[(pages.indexOf(this.#page) + 1) % pages.length]);
@@ -225,6 +238,33 @@ export class Bridge {
     else if (button.action === 'source_menu') this.selectPage('sources');
     else if (button.action === 'sound_menu') this.selectPage('sound');
     else if (!['none', 'battery'].includes(button.action)) this.#queue(button);
+  }
+
+  /** Relâchement d’une touche : met fin à l’appui long. */
+  release(key) {
+    if (this.#held?.key === key) this.#held = null;
+  }
+
+  /** Appui long sur une touche de molette : sub et centrale à 0 dB, volume au volume de référence. */
+  #holdReset(now) {
+    const held = this.#held;
+    if (!held || held.done || now - held.at < HOLD_MS || this.#page !== 'shortcuts') return;
+    held.done = true;
+    const action = this.#config?.buttons[held.key]?.action ?? '';
+    if (!action.startsWith('dial_') || this.status.state !== 'ready') return;
+    const target = action.slice(5);
+    const level = this.#level(target);
+    if (!level) return;
+    let desired = 0;
+    if (target === 'main') {
+      if (this.#config.holdVolume === null) return;
+      desired = Math.round((level.min + (level.max - level.min) * this.#config.holdVolume / 100) * 2) / 2;
+    }
+    this.#lastActivity = now;
+    if (desired === level.value) return this.#show();
+    this.#setLevel(target, { ...level, value: desired });
+    this.#pending.set(target, desired);
+    this.#show();
   }
 
   /**
@@ -290,7 +330,25 @@ export class Bridge {
 
   /** Baisse la luminosité après 30 s sans action (économie de batterie). */
   tick(now = this.#clock()) {
-    if (this.#brightness(now) !== this.frame.brightness) this.#show();
+    this.#holdReset(now);
+    if (this.#brightness(now) !== this.frame.brightness || this.#ringColor(now) !== this.frame.color) this.#show();
+  }
+
+  /** Anneau : éteint en veille, rouge en sourdine, sinon couleur du niveau ; clignote si la batterie est faible. */
+  #ringColor(now = this.#clock()) {
+    const { state, audio } = this.status;
+    let color = AMBER;
+    if (state === 'standby') color = OFF;
+    else if (state === 'ready' && audio?.mute) color = MUTED;
+    else if (state === 'ready') {
+      color = this.#config.levelColors ? levelColor(levelFraction(this.#level(this.#dial)), this.#config.color) : this.#config.color;
+    }
+    const battery = this.#quickKeys.battery;
+    if (battery !== null && battery <= LOW_BATTERY && this.#quickKeys.radio === 'online') {
+      const lit = Math.floor(now / 1000) % 2 === 0;
+      return lit ? (color === OFF ? AMBER : color) : OFF;
+    }
+    return color;
   }
 
   #brightness(now = this.#clock()) {
@@ -318,11 +376,11 @@ export class Bridge {
     if (action.startsWith('dial_')) {
       const target = action.slice(5);
       const level = this.#level(target);
-      if (target !== this.#dial) return gaugeLabel(dialNames[target], levelFraction(level));
-      // Seule la touche active montre un chiffre : le repère « > » saute s’il manque de place.
-      if (!level) return `>${dialNames[target]}`;
+      if (target !== this.#dial) return fitLevel(dialNames[target], level, this.#config.display);
+      // Touche de la molette active : repère « ► », qui saute s’il manque de place.
+      if (!level) return `►${dialNames[target]}`;
       const value = formatLevel(level, this.#config.display, this.#config.display === 'percent');
-      return [`>${dialNames[target]}${value}`, `${dialNames[target]}${value}`].find(text => text.length <= 8) ?? `${dialNames[target]}${value}`.slice(0, 8);
+      return [`►${dialNames[target]}${value}`, `${dialNames[target]}${value}`].find(text => text.length <= 8) ?? `${dialNames[target]}${value}`.slice(0, 8);
     }
     if (action === 'power') return this.status.state === 'ready' ? 'VEILLE' : 'ALLUMER';
     if (action === 'battery') {
@@ -349,13 +407,7 @@ export class Bridge {
 
   #show() {
     const { state, value, audio, modes } = this.status;
-    // Anneau : éteint en veille, rouge en sourdine, sinon couleur selon le niveau réglé par la molette.
-    let color = AMBER;
-    if (state === 'standby') color = OFF;
-    else if (state === 'ready' && audio?.mute) color = MUTED;
-    else if (state === 'ready') {
-      color = this.#config.levelColors ? levelColor(levelFraction(this.#level(this.#dial)), this.#config.color) : this.#config.color;
-    }
+    const color = this.#ringColor();
     let labels = [];
     if (this.#page === 'shortcuts') {
       labels = this.#config?.buttons.map(button => this.#shortcutLabel(button)) ?? ['SUB', 'A CONFIG'];
@@ -366,10 +418,20 @@ export class Bridge {
       labels = ['RETOUR', ...sourceOptions.map(source => `${source.selected ? '>' : ''}${source.label ?? source.name}`.slice(0, 8))];
       if (!sourceOptions.length) labels.push('INDISPO');
     } else if (this.#page === 'meters') {
+      // Infos en texte : source, signal reçu, sortie, mode, niveaux, batterie.
       const display = this.#config?.display ?? 'native';
-      const sub = trimLevel(value);
-      const center = trimLevel(this.status.center);
-      labels = ['RETOUR', fitLevel('SUB', sub, display), hbar(levelFraction(sub)), fitLevel('VOL', this.status.main, display), hbar(levelFraction(this.status.main)), fitLevel('CTR', center, display), hbar(levelFraction(center)), plot(this.#history)];
+      const battery = this.#quickKeys.battery;
+      const output = audio?.outputLayout || channelLayout(audio?.speakers);
+      labels = [
+        'RETOUR',
+        audio?.source ? `SRC ${this.#sourceLabel(audio.source)}`.slice(0, 8) : 'SRC —',
+        signalLabel(audio?.signal, audio?.inputLayout) || 'IN —',
+        output ? `OUT ${output}`.slice(0, 8) : 'OUT —',
+        audio?.sound ? modeLabel(audio.sound) : 'MODE —',
+        fitLevel('SUB', trimLevel(value), display),
+        fitLevel('VOL', this.status.main, display),
+        battery === null ? 'BAT —' : `BAT ${battery}%`,
+      ];
     } else {
       const selected = modes.find(mode => mode.index === this.#modeIndex);
       const current = modes.find(mode => mode.selected);
@@ -423,7 +485,6 @@ export class Bridge {
     // Un cran arrivé pendant la lecture garde la valeur affichée : le Denon n’a pas encore suivi.
     const turning = this.#pending.size > 0 || this.#lastTurn >= started;
     const levels = turning && this.status.state === 'ready' ? { value: this.status.value, main: this.status.main, center: this.status.center } : { value, main, center };
-    this.#history = [...this.#history, levelFraction(levels.main)].slice(-16);
     const channels = audio && { ...audio, inputLayout: channelLayout(audio.input), outputLayout: channelLayout(audio.speakers) };
     const wasStandby = this.status.state === 'standby';
     this.status = { state: 'ready', message: this.#haError || (audio ? '' : 'Informations du signal momentanément indisponibles.'), ...levels, audio: channels, modes, sources };

@@ -135,6 +135,8 @@ export function connectHardware(onTurn, onPress, { adapter, scanMs = 900, status
     if (direction === 'right' || direction === 'left') onTurn(direction === 'right' ? 1 : -1);
   };
   const battery = (percent) => { hardware.battery = percent; };
+  // Relâchement d’une touche : onPress(touche, false), pour l’appui long.
+  const up = (key) => onPress(key, false);
 
   function publishSlots() {
     hardware.slots = [...slots.values()].sort((a, b) => a.slot - b.slot);
@@ -162,6 +164,7 @@ export function connectHardware(onTurn, onPress, { adapter, scanMs = 900, status
     rendered = undefined;
     device.off('wheel', wheel);
     device.off('down', onPress);
+    device.off('up', up);
     device.off('battery', battery);
     void device.stopData().catch(() => {});
   }
@@ -186,6 +189,7 @@ export function connectHardware(onTurn, onPress, { adapter, scanMs = 900, status
       active = device;
       device.on('wheel', wheel);
       device.on('down', onPress);
+      device.on('up', up);
       device.on('battery', battery);
       device.on('error', () => { if (session === current) current.failed = true; });
       try {

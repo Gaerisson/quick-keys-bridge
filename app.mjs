@@ -61,7 +61,7 @@ export async function createApp({ dataDir, password, hardwareFactory = connectHa
     route, { body: await readFile(new URL(`./web/${file}`, import.meta.url)), type },
   ])));
   const bridge = new Bridge((frame) => hardware.render(frame));
-  const hardware = hardwareFactory((direction) => bridge.turn(direction), (key) => bridge.press(key));
+  const hardware = hardwareFactory((direction) => bridge.turn(direction), (key, down = true) => (down === false ? bridge.release(key) : bridge.press(key)));
   hardware.render(bridge.frame);
   if (config) {
     bridge.configure(config);

@@ -9,6 +9,7 @@ test('restores screen and rotation after USB replug and keeps polling a paired d
   let candidates = [];
   const managers = [];
   const turns = [];
+  const keys = [];
   const adapter = {
     discover: async () => ({ candidates, detected: candidates.length }),
     manager() {
@@ -26,7 +27,7 @@ test('restores screen and rotation after USB replug and keeps polling a paired d
       return manager;
     },
   };
-  const hw = connectHardware(turn => turns.push(turn), () => {}, { adapter, scanMs: 12 });
+  const hw = connectHardware(turn => turns.push(turn), (key, down = true) => keys.push([key, down]), { adapter, scanMs: 12 });
   async function until(condition) {
     for (let tick = 0; tick < 100 && !condition(); tick++) await delay(10);
     assert.ok(condition());
@@ -37,6 +38,9 @@ test('restores screen and rotation after USB replug and keeps polling a paired d
     await until(() => managers[0]?.written?.some(row => row[0] === 'setKeyText'));
     managers[0].draw.emit('wheel', 'right');
     assert.deepEqual(turns, [1]);
+    managers[0].draw.emit('down', 2);
+    managers[0].draw.emit('up', 2);
+    assert.deepEqual(keys, [[2, true], [2, false]], 'appui puis relâchement (appui long)');
     candidates = [];
     await until(() => managers[0].closed && hw.state === 'searching');
     candidates = [{ identity: 'plug-2', device: {}, transport: 'usb' }];
