@@ -24,8 +24,9 @@ Le bridge tourne sur un hôte Docker Linux et communique directement avec le Den
 | `SON` | Montre le mode son actuel (`DOLBY`, `MCH ST.`…). Parcourt les modes annoncés par le Denon, en commençant par Stéréo et les modes multicanaux usuels. Clique sur la molette pour appliquer. |
 | `SOURCES` | Montre la source actuelle (`SRC PC`). Choisit une entrée favorite. Appuie sur la touche en face de son nom. |
 | `INFOS` | Dessine les enceintes actives en braille, un point par enceinte, avec le format (`⠀⠇⠂⠆⠀5.1`, ou `⠹⠲⠁5.1.2` en version compacte). Un appui ouvre les Jauges. |
-| `MUET`, `VEILLE` | Bascule la sourdine ou l’alimentation de la zone principale. |
-| `Set` | Fait défiler Accueil, Sources, Mode son et Jauges. `RETOUR` ramène à l’accueil. |
+| `MUET` | Bascule la sourdine (`SON OFF` quand le son est coupé). |
+| `BAT` | Batterie du Quick Keys (`BAT 99%`, `BAT!8%` à 15 % ou moins). L’action « Allumer / mettre en veille » reste assignable à une touche. |
+| `Set` | Fait défiler Accueil, Sources, Mode son et Jauges, ou bascule une entité Home Assistant (réglage). `RETOUR` ramène à l’accueil. |
 
 Dans la WebUI, tu peux réaffecter les huit touches, nommer et ordonner les entrées favorites, choisir le pas de la molette, orienter l’OLED et sélectionner l’affichage natif ou en pourcentage. Le niveau général respecte la limite du Denon. Pour le caisson et la centrale, **50 % correspond à 0 dB**.
 
@@ -36,6 +37,8 @@ Dans la WebUI, tu peux réaffecter les huit touches, nommer et ordonner les entr
 **Anneau.** Couleur selon le niveau réglé par la molette (bleu → cyan → couleur moyenne → ambre → rouge), rouge vif en sourdine, éteint quand le Denon est en veille.
 
 **Molette.** Un pas par cran quand tu la tournes lentement ; ×2 puis ×4 quand les crans s’enchaînent (moins de 100 puis 50 ms).
+
+**Allumage.** Éteindre le Quick Keys met l’ampli en veille, le rallumer allume l’ampli (réglage activé par défaut). Si le Quick Keys s’éteint avec 5 % de batterie ou moins, ou sort de portée, l’ampli reste tel quel.
 
 **Batterie.** L’écran baisse sa luminosité après 30 s sans action ou quand le Denon est en veille ; le Quick Keys se met en veille après le délai choisi dans la WebUI (5 min par défaut, « Jamais » possible).
 
@@ -51,6 +54,13 @@ La molette affiche aussitôt la valeur visée et l’envoie au Denon, sans atten
 Un film stéréo peut alimenter plusieurs enceintes si le Denon utilise un mode de traitement multicanal. L’anneau change de couleur selon le niveau réglé, avec une couleur moyenne réglable.
 
 L’écran n’accepte que du texte : ni la bibliothèque ni le pilote Xencelabs n’exposent de commande d’image. Sa police contient toutefois le braille Unicode, soit 2 × 4 points par caractère et 16 × 4 points par touche. Le bridge s’en sert comme de pseudo-pixels pour le plan des enceintes, les jauges, la courbe et la barre affichée en tournant la molette. Détails dans [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+## Home Assistant (optionnel)
+
+Dans la WebUI, section Configuration : adresse de Home Assistant, entité (ex. `switch.subwoofer`) et jeton d’accès longue durée (profil Home Assistant → Jetons d’accès). Le jeton reste dans la configuration du bridge et n’est jamais renvoyé par l’API ; laisse le champ vide pour le conserver. Ensuite :
+
+- le bouton **Set** (ou une touche) peut basculer l’entité ;
+- l’entité peut **suivre l’ampli** : allumée quand le Denon s’allume, éteinte quand il passe en veille, quelle que soit la commande (Quick Keys, télécommande, appli).
 
 ## Installation
 

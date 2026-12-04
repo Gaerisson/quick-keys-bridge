@@ -37,7 +37,7 @@ export function parseAudio(xml) {
   };
 }
 
-export const actions = Object.freeze(['none', 'mute', 'source', 'source_menu', 'power_on', 'standby', 'power', 'dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'show_info']);
+export const actions = Object.freeze(['none', 'mute', 'source', 'source_menu', 'power_on', 'standby', 'power', 'dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'show_info', 'battery', 'ha_toggle']);
 
 function readTrim(level) {
   if (!level || !/^-?\d+$/.test(level.value) || attribute(level.attrs, 'display') !== '3') return null;

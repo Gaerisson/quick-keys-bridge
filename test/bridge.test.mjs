@@ -21,7 +21,7 @@ function setup(input = {}) {
 
 test('draws gauges on the level keys, the speaker plan on INFOS, and never covers the keys', () => {
   const { bridge, advance, frame } = setup();
-  assert.deepEqual(frame().labels, ['>SUB-4', 'VOL⣿⡇⠀⠀', 'CTR⣿⣿⠀⠀', 'DOLBY', 'SRC PC', '⠀⠇⠂⠆⠀5.1', 'MUET', 'VEILLE']);
+  assert.deepEqual(frame().labels, ['>SUB-4', 'VOL⣿⡇⠀⠀', 'CTR⣿⣿⠀⠀', 'DOLBY', 'SRC PC', '⠀⠇⠂⠆⠀5.1', 'MUET', 'BAT —']);
   bridge.selectDial('main');
   assert.deepEqual(frame().labels.slice(0, 2), ['SUB⣿⡇⠀⠀', '>VOL-38']);
   bridge.turn(1);
@@ -107,4 +107,97 @@ test('a stale read-back from the Denon never pulls the dial back', async () => {
   now += 2000;
   await bridge.refresh(true);
   assert.equal(bridge.status.main.value, 40.5);
+});
+
+function fakeDenon(power = true) {
+  const runs = [];
+  const denon = {
+    runs, power,
+    async readPower() { return denon.power; },
+    async readMain() { return { value: 42, min: 0, max: 98, offset: -80, unit: 'dB' }; },
+    async setMain() {}, async setSub() {}, async setCenter() {},
+    async readSub() { return -4; }, async readCenter() { return 0; },
+    async readAudio() { return null; }, async readModes() { return []; }, async readSources() { return []; },
+    async run(action) { runs.push(action); if (action === 'standby') denon.power = false; if (action === 'power_on') denon.power = true; },
+  };
+  return denon;
+}
+
+function linked(input = {}, power = true) {
+  const denon = fakeDenon(power);
+  const calls = [];
+  const homeAssistant = async (ha, service) => { calls.push([ha.entity, service]); };
+  const bridge = new Bridge(() => {}, Date.now, () => denon, homeAssistant);
+  bridge.configure(validateConfig({ url: 'http://avr.local', ...input }));
+  return { bridge, denon, calls };
+}
+
+test('shows the Quick Keys battery where VEILLE was, and migrates that key', () => {
+  const { bridge } = linked();
+  assert.equal(bridge.frame.labels[7], 'BAT —');
+  bridge.observeQuickKeys({ radio: 'online', battery: 64 });
+  assert.equal(bridge.frame.labels[7], 'BAT 64%');
+  bridge.observeQuickKeys({ radio: 'online', battery: 8 });
+  assert.equal(bridge.frame.labels[7], 'BAT!8%');
+  const old = validateConfig({ url: 'http://avr.local', layoutVersion: 3, buttons: [{}, {}, {}, {}, {}, {}, {}, { action: 'power', label: '' }] });
+  assert.equal(old.buttons[7].action, 'battery');
+  const named = validateConfig({ url: 'http://avr.local', layoutVersion: 3, buttons: [{}, {}, {}, {}, {}, {}, {}, { action: 'power', label: 'AMPLI' }] });
+  assert.equal(named.buttons[7].action, 'power');
+});
+
+test('switching the Quick Keys off or on switches the receiver, except on an empty battery', async () => {
+  const { bridge, denon } = linked();
+  bridge.observeQuickKeys({ radio: null, battery: null });
+  bridge.observeQuickKeys({ radio: 'online', battery: 80 });
+  await bridge.refresh();
+  assert.deepEqual(denon.runs, [], 'premier état connu : aucune action');
+  bridge.observeQuickKeys({ radio: 'offline', battery: 80 });
+  await bridge.refresh();
+  assert.deepEqual(denon.runs, ['standby']);
+  bridge.observeQuickKeys({ radio: 'online', battery: 80 });
+  await bridge.refresh();
+  assert.deepEqual(denon.runs, ['standby', 'power_on']);
+  bridge.observeQuickKeys({ radio: 'online', battery: 4 });
+  bridge.observeQuickKeys({ radio: 'offline', battery: 4 });
+  bridge.observeQuickKeys({ radio: 'lost', battery: 4 });
+  await bridge.refresh();
+  assert.deepEqual(denon.runs, ['standby', 'power_on'], 'batterie vide ou hors de portée : ampli laissé tel quel');
+  const off = linked({ followQuickKeys: false });
+  off.bridge.observeQuickKeys({ radio: 'online', battery: 80 });
+  off.bridge.observeQuickKeys({ radio: 'offline', battery: 80 });
+  await off.bridge.refresh();
+  assert.deepEqual(off.denon.runs, []);
+});
+
+test('the Set button can toggle a Home Assistant switch that also follows the receiver', async () => {
+  const ha = { url: 'http://ha.local:8123', token: 'test-token', entity: 'switch.subwoofer', followAmp: true };
+  const { bridge, denon, calls } = linked({ setButton: 'ha_toggle', ha });
+  await bridge.refresh();
+  bridge.press(8);
+  assert.equal(bridge.frame.page, 'shortcuts');
+  await bridge.refresh();
+  assert.deepEqual(calls, [['switch.subwoofer', 'toggle']]);
+  denon.power = false;
+  await bridge.refresh();
+  assert.deepEqual(calls.at(-1), ['switch.subwoofer', 'turn_off']);
+  denon.power = true;
+  await bridge.refresh();
+  assert.deepEqual(calls.at(-1), ['switch.subwoofer', 'turn_on']);
+  assert.equal(calls.length, 3);
+  const pages = linked({ ha });
+  pages.bridge.press(8);
+  assert.equal(pages.bridge.frame.page, 'sources');
+  assert.throws(() => validateConfig({ url: 'http://avr.local', ha: { ...ha, entity: 'pas une entité' } }), /entité/i);
+  assert.throws(() => validateConfig({ url: 'http://avr.local', setButton: 'ha_toggle' }), /Home Assistant/);
+});
+
+test('a Home Assistant failure is reported without marking the receiver as unreachable', async () => {
+  const denon = fakeDenon();
+  const bridge = new Bridge(() => {}, Date.now, () => denon, async () => { throw new Error('Home Assistant ne répond pas.'); });
+  bridge.configure(validateConfig({ url: 'http://avr.local', setButton: 'ha_toggle', ha: { url: 'http://ha.local:8123', token: 't', entity: 'switch.sub' } }));
+  await bridge.refresh();
+  bridge.press(8);
+  await bridge.refresh();
+  assert.equal(bridge.status.state, 'ready');
+  assert.match(bridge.status.message, /Home Assistant/);
 });

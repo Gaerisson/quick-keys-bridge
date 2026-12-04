@@ -33,6 +33,18 @@ async function readBody(request) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
+function sameOrigin(candidate, origin) {
+  try { return new URL(String(candidate).trim()).origin === origin; } catch { return false; }
+}
+
+/** Configuration renvoyée à la WebUI : le jeton Home Assistant ne quitte jamais le serveur. */
+function publicConfig(config) {
+  if (!config) return {};
+  if (!config.ha) return config;
+  const { token, ...ha } = config.ha;
+  return { ...config, ha: { ...ha, hasToken: Boolean(token) } };
+}
+
 export async function createApp({ dataDir, password, hardwareFactory = connectHardware }) {
   if (password && password.length < 12) throw new Error('WEB_PASSWORD doit contenir au moins 12 caractères.');
   const auth = password ? digest(`admin:${password}`) : null;
@@ -56,7 +68,11 @@ export async function createApp({ dataDir, password, hardwareFactory = connectHa
     void bridge.refresh();
   }
   const poll = setInterval(() => void bridge.refresh(), 1500);
-  const flush = setInterval(() => { bridge.tick(); void bridge.refresh(false); }, 55);
+  const flush = setInterval(() => {
+    bridge.observeQuickKeys({ radio: hardware.radio ?? null, battery: hardware.battery ?? null });
+    bridge.tick();
+    void bridge.refresh(false);
+  }, 55);
   let saving = false;
 
   const server = createServer(async (request, response) => {
@@ -77,7 +93,7 @@ export async function createApp({ dataDir, password, hardwareFactory = connectHa
       });
     }
     if (path === '/api/config' && request.method === 'GET') {
-      return json(response, 200, config ?? {});
+      return json(response, 200, publicConfig(config));
     }
     const pairing = /^\/api\/pairing(?:\/(\d+))?$/.exec(path);
     const writes = (request.method === 'PUT' && ['/api/config', '/api/display', '/api/dial'].includes(path)) || (pairing && ['POST', 'DELETE'].includes(request.method));
@@ -117,6 +133,8 @@ export async function createApp({ dataDir, password, hardwareFactory = connectHa
       try {
         const input = await readBody(request);
         if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Configuration invalide.');
+        // Champ jeton vide : on garde le jeton déjà enregistré pour la même instance Home Assistant.
+        if (input.ha && !input.ha.token && config?.ha && sameOrigin(input.ha.url, config.ha.url)) input.ha = { ...input.ha, token: config.ha.token };
         const next = validateConfig(input);
         if (next.url !== config?.url) await probe(next);
         await writeFile(`${configPath}.tmp`, JSON.stringify(next), { mode: 0o600 });

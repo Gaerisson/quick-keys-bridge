@@ -122,6 +122,15 @@
           <label>Orientation OLED<select name="rotation"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
           <label class="check"><input name="levelColors" type="checkbox" checked> Couleur selon le niveau réglé</label>
           <label class="check"><input name="invert" type="checkbox"> Inverser la molette</label>
+          <label class="check"><input name="followQuickKeys" type="checkbox" checked> Allumer/éteindre l’ampli avec le Quick Keys (sauf batterie vide)</label>
+          <label>Bouton Set (tout à droite)<select name="setButton"><option value="pages">Changer de page</option><option value="ha_toggle">Basculer l’entité Home Assistant</option></select></label>
+        </div>
+        <h3>Home Assistant <span class="count">optionnel</span></h3>
+        <div class="fields">
+          <label class="url">Adresse de Home Assistant<input name="haUrl" type="url" placeholder="http://homeassistant.local:8123" autocomplete="off"></label>
+          <label>Entité à commander<input name="haEntity" placeholder="switch.subwoofer" autocomplete="off" spellcheck="false"></label>
+          <label>Jeton d’accès longue durée<input name="haToken" type="password" autocomplete="new-password" placeholder="Profil Home Assistant → Jetons"></label>
+          <label class="check"><input name="haFollowAmp" type="checkbox"> L’entité suit l’ampli (allumé = marche, veille = arrêt)</label>
         </div>
         <details class="shortcuts" open>
           <summary>Sources favorites <span>dans l’ordre des touches</span></summary>

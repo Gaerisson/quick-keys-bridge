@@ -5,8 +5,8 @@ const displayButtons = [...byId('display-selector').querySelectorAll('button')];
 const dialButtons = [...byId('dial-selector').querySelectorAll('button')];
 const writeHeaders = { 'Content-Type': 'application/json', 'X-Quick-Keys': 'config' };
 const rows = [];
-const actions = Object.entries({ none: 'Aucune', dial_sub: 'Molette · subwoofer', dial_main: 'Molette · volume principal', dial_center: 'Molette · centrale', sound_menu: 'Ouvrir les modes son', source_menu: 'Afficher les sources favorites', show_info: 'Infos : plan des enceintes, appui = jauges', mute: 'Basculer la sourdine', power: 'Allumer / mettre en veille', source: 'Choisir une source', power_on: 'Allumer', standby: 'Mettre en veille' });
-const defaultActions = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'source_menu', 'show_info', 'mute', 'power'];
+const actions = Object.entries({ none: 'Aucune', dial_sub: 'Molette · subwoofer', dial_main: 'Molette · volume principal', dial_center: 'Molette · centrale', sound_menu: 'Ouvrir les modes son', source_menu: 'Afficher les sources favorites', show_info: 'Infos : plan des enceintes, appui = jauges', mute: 'Basculer la sourdine', power: 'Allumer / mettre en veille', source: 'Choisir une source', power_on: 'Allumer', standby: 'Mettre en veille', battery: 'Batterie du Quick Keys', ha_toggle: 'Basculer l’entité Home Assistant' });
+const defaultActions = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'source_menu', 'show_info', 'mute', 'battery'];
 const favoriteRows = [];
 let currentSources = [];
 let sourceSignature;
@@ -288,7 +288,10 @@ form.addEventListener('submit', async (event) => {
   const values = Object.fromEntries(new FormData(form));
   values.invert = form.elements.namedItem('invert').checked;
   values.levelColors = form.elements.namedItem('levelColors').checked;
-  values.layoutVersion = 3;
+  values.followQuickKeys = form.elements.namedItem('followQuickKeys').checked;
+  values.ha = { url: values.haUrl.trim(), entity: values.haEntity.trim(), token: values.haToken.trim(), followAmp: form.elements.namedItem('haFollowAmp').checked };
+  for (const key of ['haUrl', 'haEntity', 'haToken', 'haFollowAmp']) delete values[key];
+  values.layoutVersion = 4;
   values.buttons = rows.map(({ action, label, source }) => ({ action: action.value, label: label.value, source: source.value }));
   values.favorites = favoriteRows.flatMap(({ input, label }) => input.value ? [{ index: Number(input.value), label: label.value }] : []);
   save.disabled = true;
@@ -297,6 +300,8 @@ form.addEventListener('submit', async (event) => {
     await api('config', {
       method: 'PUT', headers: writeHeaders, body: JSON.stringify(values),
     });
+    form.elements.namedItem('haToken').value = '';
+    if (values.ha.url) form.elements.namedItem('haToken').placeholder = 'Enregistré · laisser vide pour le garder';
     feedback('Configuration enregistrée.');
   } catch (error) {
     feedback(error.message, true);
@@ -308,7 +313,12 @@ form.addEventListener('submit', async (event) => {
 async function load() {
   try {
     const config = await api('config');
-    for (const key of ['url', 'label', 'color', 'step', 'display', 'rotation', 'sleep']) {
+    form.elements.namedItem('followQuickKeys').checked = config.followQuickKeys !== false;
+    form.elements.namedItem('haUrl').value = config.ha?.url ?? '';
+    form.elements.namedItem('haEntity').value = config.ha?.entity ?? '';
+    form.elements.namedItem('haFollowAmp').checked = Boolean(config.ha?.followAmp);
+    if (config.ha?.hasToken) form.elements.namedItem('haToken').placeholder = 'Enregistré · laisser vide pour le garder';
+    for (const key of ['url', 'label', 'color', 'step', 'display', 'rotation', 'sleep', 'setButton']) {
       if (config[key] !== undefined) form.elements.namedItem(key).value = config[key];
     }
     form.elements.namedItem('invert').checked = Boolean(config.invert);

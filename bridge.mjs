@@ -3,9 +3,12 @@ import { Denon, actions } from './denon.mjs';
 import { channelLayout, modeLabel, rankModes } from './display.mjs';
 import { hbar, plot } from './glyphs.mjs';
 import { gaugeLabel, infoLabel } from './screen.mjs';
+import { ENTITY, callHomeAssistant } from './homeassistant.mjs';
 
 const previousDefaults = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'mute', 'power', 'show_input', 'show_speakers'];
-const defaults = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'source_menu', 'show_info', 'mute', 'power'];
+const defaults = ['dial_sub', 'dial_main', 'dial_center', 'sound_menu', 'source_menu', 'show_info', 'mute', 'battery'];
+// Une extinction du Quick Keys à batterie quasi vide n’éteint pas l’ampli.
+const EMPTY_BATTERY = 5;
 const legacyInfo = ['show_levels', 'show_audio', 'show_input', 'show_speakers'];
 const QUIET_MS = 1500;
 const DIM_MS = 30_000;
@@ -16,7 +19,7 @@ const MUTED = '#ff2d2d';
 const targets = ['sub', 'main', 'center'];
 const pages = ['shortcuts', 'sources', 'sound', 'meters'];
 const dialNames = { sub: 'SUB', main: 'VOL', center: 'CTR' };
-const fallback = { mute: 'MUET', source: 'SOURCE', source_menu: 'SOURCES', power: 'MARCHE', power_on: 'ALLUMER', standby: 'VEILLE', dial_sub: 'SUB', dial_main: 'VOL', dial_center: 'CTR', sound_menu: 'SON', show_info: 'INFOS' };
+const fallback = { mute: 'MUET', source: 'SOURCE', source_menu: 'SOURCES', power: 'MARCHE', power_on: 'ALLUMER', standby: 'VEILLE', ha_toggle: 'SUB HA', dial_sub: 'SUB', dial_main: 'VOL', dial_center: 'CTR', sound_menu: 'SON', show_info: 'INFOS' };
 const emptyStatus = (state, message = '') => ({ state, message, value: null, main: null, center: null, audio: null, modes: [], sources: [] });
 
 export function validateConfig(input) {
@@ -49,8 +52,10 @@ export function validateConfig(input) {
     const oldLevels = button?.action === 'show_levels';
     const name = oldLevels ? '' : String(button?.label ?? '').trim();
     const oldInfo = legacyInfo.includes(button?.action);
-    const migrate = ![2, 3].includes(input.layoutVersion) && (!button || (!name && (button.action === previousDefaults[index] || (button.action === 'none' && input.layoutVersion !== 1))));
-    const action = oldInfo && !migrate ? 'show_info' : migrate ? defaultAction : (button?.action ?? 'none');
+    const migrate = ![2, 3, 4].includes(input.layoutVersion) && (!button || (!name && (button.action === previousDefaults[index] || (button.action === 'none' && input.layoutVersion !== 1))));
+    // v0.9 : la touche VEILLE par défaut devient la batterie du Quick Keys.
+    const toBattery = input.layoutVersion === 3 && index === 7 && button?.action === 'power' && !name;
+    const action = oldInfo && !migrate ? 'show_info' : migrate || toBattery ? defaultAction : (button?.action ?? 'none');
     const source = Number(button?.source);
     if (!actions.includes(action) || name.length > 8 || /[\x00-\x1f\x7f]/.test(name)) throw new Error(`Raccourci ${index + 1} invalide.`);
     if (action === 'source' && (!Number.isInteger(source) || source < 1 || source > 99)) {
@@ -60,7 +65,24 @@ export function validateConfig(input) {
   });
   const sleep = Number(input.sleep ?? 5);
   if (!SLEEP_CHOICES.includes(sleep)) throw new Error('Délai de veille du Quick Keys invalide.');
-  return { url: url.origin, label, color, step, display, rotation, sleep, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, layoutVersion: 3, buttons };
+  const ha = validateHomeAssistant(input.ha);
+  const setButton = input.setButton ?? 'pages';
+  if (!['pages', 'ha_toggle'].includes(setButton)) throw new Error('Action du bouton Set invalide.');
+  if ((setButton === 'ha_toggle' || buttons.some(button => button.action === 'ha_toggle')) && !ha) throw new Error('Configure Home Assistant (adresse, jeton, entité) avant de lui confier un bouton.');
+  return { url: url.origin, label, color, step, display, rotation, sleep, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, followQuickKeys: input.followQuickKeys !== false, setButton, ha, layoutVersion: 4, buttons };
+}
+
+/** Home Assistant optionnel : null si non renseigné, sinon adresse, jeton, entité et suivi de l’ampli. */
+function validateHomeAssistant(input) {
+  if (!input || (!input.url && !input.entity && !input.token)) return null;
+  let url;
+  try { url = new URL(String(input.url).trim()); } catch { throw new Error('Indique l’adresse de Home Assistant (ex. http://192.168.0.10:8123).'); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search) throw new Error('Adresse Home Assistant invalide.');
+  const entity = String(input.entity ?? '').trim();
+  if (!ENTITY.test(entity)) throw new Error('Entité Home Assistant invalide (ex. switch.subwoofer).');
+  const token = String(input.token ?? '').trim();
+  if (!token || token.length > 512 || /\s/.test(token)) throw new Error('Jeton Home Assistant manquant ou invalide.');
+  return { url: url.origin, token, entity, followAmp: input.followAmp === true };
 }
 
 export async function probe(config) {
@@ -118,11 +140,14 @@ export class Bridge {
   #clock;
   #lastTurn = 0;
   #lastActivity = 0;
+  #quickKeys = { radio: null, battery: null };
+  #homeAssistant;
+  #haError = '';
   status = emptyStatus('unconfigured');
   frame = { page: 'shortcuts', dial: 'sub', labels: ['SUB', 'A CONFIG'], color: AMBER, brightness: 'full', sleep: 5 };
 
-  constructor(render, clock = Date.now, connect = (url) => new Denon(url)) {
-    this.#connect = connect; this.#render = render; this.#clock = clock; this.#lastActivity = clock(); }
+  constructor(render, clock = Date.now, connect = (url) => new Denon(url), homeAssistant = callHomeAssistant) {
+    this.#connect = connect; this.#homeAssistant = homeAssistant; this.#render = render; this.#clock = clock; this.#lastActivity = clock(); }
 
   configure(config) {
     this.#config = config;
@@ -168,7 +193,10 @@ export class Bridge {
 
   press(key) {
     this.#lastActivity = this.#clock();
-    if (key === 8) return this.selectPage(pages[(pages.indexOf(this.#page) + 1) % pages.length]);
+    if (key === 8) {
+      if (this.#config?.setButton === 'ha_toggle') return this.#queue({ action: 'ha_toggle' });
+      return this.selectPage(pages[(pages.indexOf(this.#page) + 1) % pages.length]);
+    }
     if (key === 9) {
       if (this.#page === 'sound') {
         const mode = this.status.modes.find(item => item.index === this.#modeIndex);
@@ -194,7 +222,34 @@ export class Bridge {
     else if (button.action === 'show_info') this.selectPage('meters');
     else if (button.action === 'source_menu') this.selectPage('sources');
     else if (button.action === 'sound_menu') this.selectPage('sound');
-    else if (button.action !== 'none') this.#queue(button);
+    else if (!['none', 'battery'].includes(button.action)) this.#queue(button);
+  }
+
+  /**
+   * État radio et batterie du Quick Keys (lus sur le dongle). Seul un changement entre deux états
+   * connus pilote l’ampli : éteint → veille, rallumé → marche ; hors de portée ou batterie vide : rien.
+   */
+  observeQuickKeys({ radio = null, battery = null } = {}) {
+    const previous = this.#quickKeys;
+    this.#quickKeys = { radio, battery: battery ?? previous.battery };
+    if (this.#config?.followQuickKeys && previous.radio && radio && previous.radio !== radio) {
+      if (previous.radio === 'online' && radio === 'offline' && !(previous.battery !== null && previous.battery <= EMPTY_BATTERY)) this.#queue({ action: 'standby' });
+      else if (previous.radio === 'offline' && radio === 'online') this.#queue({ action: 'power_on' });
+    }
+    if (this.#config?.buttons.some(button => button.action === 'battery') && this.#quickKeys.battery !== previous.battery) this.#show();
+  }
+
+  async #callHomeAssistant(service) {
+    const ha = this.#config?.ha;
+    if (!ha) return;
+    try {
+      await this.#homeAssistant(ha, service);
+      this.#haError = '';
+    } catch (error) {
+      this.#haError = error.message;
+      this.status = { ...this.status, message: error.message };
+      this.#show();
+    }
   }
 
   #queue(button) {
@@ -265,6 +320,11 @@ export class Bridge {
       return [`>${dialNames[target]}${value}`, `${dialNames[target]}${value}`].find(text => text.length <= 8) ?? `${dialNames[target]}${value}`.slice(0, 8);
     }
     if (action === 'power') return this.status.state === 'ready' ? 'VEILLE' : 'ALLUMER';
+    if (action === 'battery') {
+      const battery = this.#quickKeys.battery;
+      if (battery === null) return 'BAT —';
+      return battery <= 15 ? `BAT!${battery}%` : `BAT ${battery}%`;
+    }
     const audio = this.status.audio;
     if (action === 'sound_menu' && audio?.sound) return modeLabel(audio.sound);
     if (action === 'source_menu' && audio?.source) return `SRC ${this.#sourceLabel(audio.source)}`.slice(0, 8);
@@ -336,8 +396,10 @@ export class Bridge {
       if (denon !== this.#denon) return;
       this.#pending.clear();
       this.#nextAudio = 0;
-      this.status = emptyStatus('standby');
+      const wasReady = this.status.state === 'ready';
+      this.status = emptyStatus('standby', this.#haError);
       this.#show();
+      if (wasReady && this.#config?.ha?.followAmp) void this.#callHomeAssistant('turn_off');
       return;
     }
     const diagnostic = this.#clock() >= this.#nextAudio;
@@ -358,8 +420,10 @@ export class Bridge {
     const levels = turning && this.status.state === 'ready' ? { value: this.status.value, main: this.status.main, center: this.status.center } : { value, main, center };
     this.#history = [...this.#history, levelFraction(levels.main)].slice(-16);
     const channels = audio && { ...audio, inputLayout: channelLayout(audio.input), outputLayout: channelLayout(audio.speakers) };
-    this.status = { state: 'ready', message: audio ? '' : 'Informations du signal momentanément indisponibles.', ...levels, audio: channels, modes, sources };
+    const wasStandby = this.status.state === 'standby';
+    this.status = { state: 'ready', message: this.#haError || (audio ? '' : 'Informations du signal momentanément indisponibles.'), ...levels, audio: channels, modes, sources };
     this.#show();
+    if (wasStandby && this.#config?.ha?.followAmp) void this.#callHomeAssistant('turn_on');
   }
 
   async #update(denon, target, desired, button) {
@@ -372,6 +436,8 @@ export class Bridge {
         if (!mode.selected) await denon.setMode(mode.index);
         if (denon !== this.#denon) return;
         this.selectPage('shortcuts');
+      } else if (button?.action === 'ha_toggle') {
+        await this.#callHomeAssistant('toggle');
       } else if (button) {
         await denon.run(button.action, button.source);
       }

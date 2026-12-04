@@ -74,3 +74,15 @@ Retour : écran « pas assez joli », milieu à abandonner, molette qui « fait 
 - **Anneau** : couleur selon le niveau réglé par la molette (seuils de l’ancien code du sub, en fraction), rouge en sourdine, éteint en veille.
 - **Batterie** : luminosité basse après 30 s sans action ou Denon en veille ; veille du Quick Keys réglable (0/2/5/10/30 min, défaut 5) via `setSleepTimeout`.
 - **WebUI** : palette Graphite (gris neutres, accent cyan), sinon inchangée (« osef »).
+
+## Révision C (2026-12-04, v0.9.0, demandée par l’utilisateur)
+
+Mesuré via le dongle : Quick Keys éteint à l’interrupteur → emplacement état 5 (`offline`) ; rallumé → état 2 puis 3 (`online`) ; veille de l’écran (après la baisse de luminosité) → **aucun changement d’état radio**. Hors de portée → état 4 (`lost`).
+
+- **Touche VEILLE → batterie** : nouvelle action `battery` (affichage seul) : `BAT 99%`, `BAT!8%` à 15 % ou moins, `BAT —` inconnu. Migration : config `layoutVersion` 3 avec `power` sans libellé sur la touche 8 → `battery` (`layoutVersion` 4).
+- **Ampli piloté par le Quick Keys** (`followQuickKeys`, activé par défaut) : `online` → `offline` = veille de l’ampli, sauf si la dernière batterie connue est ≤ 5 % (extinction par batterie vide) ; `offline` → `online` = allumage. `lost`, démarrage du bridge ou dongle débranché (`null`) : rien.
+- **Home Assistant, commande directe** (approche 1 choisie ; écartée : webhook + automatisations HA, plus de configuration côté HA) : adresse, jeton longue durée (stocké sur PX1 seulement, jamais renvoyé par l’API ni réaffiché ; champ vide = jeton conservé), entité (`switch.…`). `POST /api/services/<domaine>/<toggle|turn_on|turn_off>` avec `Authorization: Bearer`.
+  - Bouton Set (tout à droite) : `pages` (défaut) ou `ha_toggle`. Action `ha_toggle` aussi assignable aux 8 touches. Les pages restent accessibles via SON, SOURCES, INFOS et RETOUR.
+  - `followAmp` : ampli prêt → veille = `turn_off`, veille → prêt = `turn_on` (y compris quand la télécommande ou le Quick Keys change l’ampli).
+  - Échec HA : message dans la WebUI, sans marquer le Denon en erreur.
+- Veille et luminosité réduite conservées (fonctionnent).

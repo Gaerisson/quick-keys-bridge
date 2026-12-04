@@ -114,7 +114,7 @@ test('configures the receiver and turns physical callbacks into bounded commands
     } });
     const url = await listen(app);
     const auth = { Authorization: `Basic ${Buffer.from('admin:testing-only-password').toString('base64')}` };
-    const payload = JSON.stringify({ url: `${avrUrl}/#/audio`, color: '#123456', buttons: [{ action: 'mute', label: 'Silence' }] });
+    const payload = JSON.stringify({ url: `${avrUrl}/#/audio`, color: '#123456', buttons: [{ action: 'mute', label: 'Silence' }, null, null, null, null, null, null, { action: 'power', label: 'VEILLE' }] });
     const read = async () => (await fetch(`${url}/api/status`, { headers: auth })).json();
     async function until(match) {
       for (let attempt = 0; attempt < 100; attempt++) {
@@ -204,4 +204,30 @@ test('formats percentages against the actual range and migrates only blank legac
   assert.equal(legacy.buttons[1].action, 'dial_main');
   assert.equal(validateConfig({ ...legacy, buttons: [{ action: 'none' }] }).buttons[0].action, 'none');
   assert.equal(validateConfig({ ...legacy, buttons: [{ action: 'show_levels', label: 'NIVEAUX' }] }).buttons[0].action, 'show_info');
+});
+
+test('keeps the Home Assistant token on the server and never sends it back', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'quick-keys-ha-test-'));
+  const avr = createServer((req, res) => res.end('<MainZone><Power>3</Power></MainZone>'));
+  const app = await createApp({ dataDir, hardwareFactory: () => ({ state: 'disabled', render() {}, stop() {} }) });
+  try {
+    const avrUrl = await listen(avr);
+    const url = await listen(app);
+    const put = (body) => fetch(`${url}/api/config`, { method: 'PUT', headers: { Origin: url, 'X-Quick-Keys': 'config', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const ha = { url: 'http://ha.local:8123', token: 'test-token-not-real', entity: 'switch.subwoofer', followAmp: true };
+    assert.equal((await put({ url: avrUrl, setButton: 'ha_toggle', ha })).status, 200);
+    const read = async () => (await fetch(`${url}/api/config`)).json();
+    const first = await read();
+    assert.equal(JSON.stringify(first).includes('test-token-not-real'), false);
+    assert.deepEqual(first.ha, { url: 'http://ha.local:8123', entity: 'switch.subwoofer', followAmp: true, hasToken: true });
+    assert.equal((await put({ url: avrUrl, setButton: 'ha_toggle', ha: { ...ha, token: '' } })).status, 200, 'jeton vide = jeton conservé');
+    assert.equal((await read()).ha.hasToken, true);
+    assert.equal((await put({ url: avrUrl, ha: { ...ha, url: 'http://autre.local:8123', token: '' } })).status, 400, 'nouvelle adresse : le jeton n’est pas réutilisé');
+    assert.equal((await put({ url: avrUrl, ha: { url: '', entity: '', token: '' } })).status, 200);
+    assert.equal((await read()).ha, null);
+  } finally {
+    await new Promise((resolve) => app.close(resolve));
+    await new Promise((resolve) => avr.close(resolve));
+    await rm(dataDir, { recursive: true, force: true });
+  }
 });

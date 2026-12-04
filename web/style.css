@@ -92,6 +92,8 @@ dd { overflow-wrap: anywhere; }
 .dial-title { margin-top: .75rem; }
 kbd { color: var(--text); font: .74rem var(--mono); border: 1px solid var(--line); border-radius: .23rem; padding-inline: .22rem; }
 .settings-panel h3 { margin-bottom: .75rem; }
+.settings-panel .fields + h3 { margin-top: 1.4rem; }
+.settings-panel h3 .count { margin-left: .4rem; font-weight: 400; }
 .fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
 label { display: grid; align-content: start; gap: .27rem; color: var(--quiet); font-size: .8rem; }
 .url { grid-column: span 2; }
