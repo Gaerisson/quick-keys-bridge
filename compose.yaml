@@ -1,6 +1,8 @@
 services:
   quick-keys:
     build: .
+    # Reconstruire à chaque déploiement (Portainer GitOps : nouvelle version poussée sur main)
+    pull_policy: build
     restart: unless-stopped
     init: true
     environment:
