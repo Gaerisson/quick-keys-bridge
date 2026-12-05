@@ -14,6 +14,9 @@ const legacyInfo = ['show_levels', 'show_audio', 'show_input', 'show_speakers'];
 const QUIET_MS = 1500;
 const DIM_MS = 30_000;
 const HOLD_MS = 700;
+const DOUBLE_MS = 400;
+// Repères de l’écran : symboles de la police du Quick Keys plutôt que du texte.
+const BACK = '◄';
 const LOW_BATTERY = 15;
 const SLEEP_CHOICES = [0, 2, 5, 10, 30];
 const OFF = '#000000';
@@ -74,9 +77,11 @@ export function validateConfig(input) {
   if (holdVolume !== null && !(Number.isFinite(holdVolume) && holdVolume >= 0 && holdVolume <= 100)) throw new Error('Volume de référence invalide (0 à 100 %).');
   const ha = validateHomeAssistant(input.ha);
   const setButton = input.setButton ?? 'pages';
-  if (!['pages', 'ha_toggle'].includes(setButton)) throw new Error('Action du bouton Set invalide.');
+  if (!['pages', 'ha_toggle', 'mute'].includes(setButton)) throw new Error('Action du bouton Set invalide.');
+  const wheelButton = input.wheelButton ?? 'dial';
+  if (!['dial', 'mute'].includes(wheelButton)) throw new Error('Action du bouton de la molette invalide.');
   if ((setButton === 'ha_toggle' || buttons.some(button => button.action === 'ha_toggle')) && !ha) throw new Error('Configure Home Assistant (adresse, jeton, entité) avant de lui confier un bouton.');
-  return { url: url.origin, label, color, step, display, trimDisplay, rotation, sleep, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, followQuickKeys: input.followQuickKeys !== false, holdVolume, setButton, ha, layoutVersion: 4, buttons };
+  return { url: url.origin, label, color, step, display, trimDisplay, rotation, sleep, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, followQuickKeys: input.followQuickKeys !== false, holdVolume, setButton, wheelButton, ha, layoutVersion: 4, buttons };
 }
 
 /** Home Assistant optionnel : null si non renseigné, sinon adresse, jeton, entité et suivi de l’ampli. */
@@ -157,6 +162,7 @@ export class Bridge {
   #dial = 'sub';
   #modeIndex = null;
   #held = null;
+  #lastTap = null;
   #clock;
   #lastTurn = 0;
   #lastActivity = 0;
@@ -215,6 +221,7 @@ export class Bridge {
     this.#held = { key, at: this.#lastActivity, done: false };
     if (key === 8) {
       if (this.#config?.setButton === 'ha_toggle') return this.#queue({ action: 'ha_toggle' });
+      if (this.#config?.setButton === 'mute') return this.#queue({ action: 'mute' });
       return this.selectPage(pages[(pages.indexOf(this.#page) + 1) % pages.length]);
     }
     if (key === 9) {
@@ -223,6 +230,7 @@ export class Bridge {
         if (mode) this.#queue({ action: 'sound_mode', source: mode.index, name: mode.name });
         return;
       }
+      if (this.#config?.wheelButton === 'mute') return this.#queue({ action: 'mute' });
       const next = targets[(targets.indexOf(this.#dial) + 1) % targets.length];
       this.selectDial(next);
       return;
@@ -238,6 +246,13 @@ export class Bridge {
     }
     const button = this.#config?.buttons[key];
     if (!button) return;
+    // Double appui sur SUB : bascule l’entité Home Assistant (alimentation du caisson).
+    const tap = this.#lastTap;
+    this.#lastTap = { key, at: this.#lastActivity };
+    if (button.action === 'dial_sub' && this.#config.ha && tap?.key === key && this.#lastActivity - tap.at <= DOUBLE_MS) {
+      this.#lastTap = null;
+      return this.#queue({ action: 'ha_toggle' });
+    }
     if (button.action.startsWith('dial_')) this.selectDial(button.action.slice(5));
     else if (button.action === 'show_info') this.selectPage('meters');
     else if (button.action === 'source_menu') this.selectPage('sources');
@@ -286,7 +301,7 @@ export class Bridge {
       if (radio === 'offline' && switchedOff && !(previous.battery !== null && previous.battery <= EMPTY_BATTERY)) this.#queue({ action: 'standby' });
       else if (previous.radio === 'offline' && radio === 'online') this.#queue({ action: 'power_on' });
     }
-    if (this.#config?.buttons.some(button => button.action === 'battery') && this.#quickKeys.battery !== previous.battery) this.#show();
+    if (this.#config?.buttons.some(button => ['battery', 'show_info'].includes(button.action)) && this.#quickKeys.battery !== previous.battery) this.#show();
   }
 
   async #callHomeAssistant(service) {
@@ -403,8 +418,8 @@ export class Bridge {
     const audio = this.status.audio;
     if (action === 'sound_menu' && audio?.sound) return modeLabel(audio.sound);
     if (action === 'source_menu' && audio?.source) return `SRC ${this.#sourceLabel(audio.source)}`.slice(0, 8);
-    if (action === 'show_info' && audio) return infoLabel(audio.speakers, audio.outputLayout || channelLayout(audio.speakers));
-    if (action === 'mute' && this.status.audio?.mute) return 'SON OFF';
+    if (action === 'show_info' && audio) return infoLabel(audio.speakers, audio.outputLayout || channelLayout(audio.speakers), this.#quickKeys.battery);
+    if (action === 'mute' && this.status.audio?.mute) return '♪ OFF';
     return fallback[action] ?? '';
   }
 
@@ -427,14 +442,14 @@ export class Bridge {
       if (!labels[1]) labels[1] = value === null ? 'INDISPO' : formatLevel(trimLevel(value), this.#unit('sub'));
     } else if (this.#page === 'sources') {
       const sourceOptions = this.#sourceOptions();
-      labels = ['RETOUR', ...sourceOptions.map(source => `${source.selected ? '>' : ''}${source.label ?? source.name}`.slice(0, 8))];
+      labels = [BACK, ...sourceOptions.map(source => `${source.selected ? '►' : ''}${source.label ?? source.name}`.slice(0, 8))];
       if (!sourceOptions.length) labels.push('INDISPO');
     } else if (this.#page === 'meters') {
       // Infos en texte : source, signal reçu, sortie, mode, niveaux, batterie.
       const battery = this.#quickKeys.battery;
       const output = audio?.outputLayout || channelLayout(audio?.speakers);
       labels = [
-        'RETOUR',
+        BACK,
         audio?.source ? `SRC ${this.#sourceLabel(audio.source)}`.slice(0, 8) : 'SRC —',
         signalLabel(audio?.signal, audio?.inputLayout) || 'IN —',
         output ? `OUT ${output}`.slice(0, 8) : 'OUT —',
@@ -447,10 +462,10 @@ export class Bridge {
       const selected = modes.find(mode => mode.index === this.#modeIndex);
       const current = modes.find(mode => mode.selected);
       const layout = channelLayout(audio?.speakers);
-      labels = ['RETOUR', 'MODE SON', selected?.label ?? (state === 'ready' ? 'INDISPO' : 'VEILLE')];
+      labels = [BACK, 'MODE SON', selected?.label ?? (state === 'ready' ? 'INDISPO' : 'VEILLE')];
       if (layout) labels.push(`OUT ${layout}`.slice(0, 8));
       if (current && current.index !== selected?.index) labels.push('ACTUEL', current.label);
-      if (selected) labels.push('MOLETTE', selected.selected ? 'ACTIF' : 'CLIC OK');
+      if (selected) labels.push('MOLETTE', selected.selected ? '✓ ACTIF' : 'CLIC OK');
     }
     this.frame = { page: this.#page, dial: this.#dial, color, labels, brightness: this.#brightness(), sleep: this.#config?.sleep ?? 5, display: this.#config?.display ?? 'native', trimDisplay: this.#config?.trimDisplay ?? 'db', rotation: this.#config?.rotation ?? 0, modeIndex: this.#modeIndex };
     this.#render(this.frame);

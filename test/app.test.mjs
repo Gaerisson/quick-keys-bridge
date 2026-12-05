@@ -139,7 +139,7 @@ test('configures the receiver and turns physical callbacks into bounded commands
     press(0);
     press(8);
     const sources = (await read()).frame;
-    assert.deepEqual(sources.labels, ['RETOUR', '>PC', 'TV']);
+    assert.deepEqual(sources.labels, ['◄', '►PC', 'TV']);
     press(2);
     await until(({ frame }) => frame.page === 'shortcuts' && commands.length);
     assert.equal(commands.shift(), '<Source zone="1" index="6"></Source>');
@@ -155,7 +155,7 @@ test('configures the receiver and turns physical callbacks into bounded commands
     assert.equal(updated.frame.color, '#123456');
     const meters = await (await fetch(`${url}/api/display`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json', 'X-Quick-Keys': 'config' }, body: JSON.stringify({ page: 'meters' }) })).json();
     assert.equal(meters.frame.page, 'meters');
-    assert.equal(meters.frame.labels[0], 'RETOUR');
+    assert.equal(meters.frame.labels[0], '◄');
     assert.deepEqual(meters.frame.labels.slice(5, 7), ['SUB -3dB', 'VOL 63']);
     assert.equal(meters.frame.labels.length, 8);
     assert.ok(meters.frame.labels.every(label => label.length <= 8 && !/[⠀-⣿]/.test(label)), 'Infos en texte, sans braille');

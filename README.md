@@ -20,19 +20,20 @@ Le bridge tourne sur un hôte Docker Linux et communique directement avec le Den
 
 | Touche par défaut | Action |
 | --- | --- |
-| `SUB`, `VOL`, `CTR` | Assigne la molette au caisson, au volume principal ou à la centrale. `►` indique le réglage actif ; un **appui long** remet ce réglage à sa référence (sub et centrale à 0 dB, volume au « volume de référence » de la WebUI). |
+| `SUB`, `VOL`, `CTR` | Assigne la molette au caisson, au volume principal ou à la centrale. `►` indique le réglage actif ; un **appui long** remet ce réglage à sa référence (sub et centrale à 0 dB, volume au « volume de référence » de la WebUI). Un **double appui sur `SUB`** bascule l’entité Home Assistant (alimentation du caisson), si elle est configurée. |
 | `SON` | Montre le mode son actuel (`DOLBY`, `MCH ST.`…). Parcourt les modes annoncés par le Denon, en commençant par Stéréo et les modes multicanaux usuels. Clique sur la molette pour appliquer. |
 | `SOURCES` | Montre la source actuelle (`SRC PC`). Choisit une entrée favorite. Appuie sur la touche en face de son nom. |
-| `INFOS` | Dessine les enceintes actives en braille, un point par enceinte, avec le format (`⠀⠇⠂⠆⠀5.1`, ou `⠹⠲⠁5.1.2` en version compacte). Un appui ouvre la page Infos. |
-| `MUET` | Bascule la sourdine (`SON OFF` quand le son est coupé). |
+| `INFOS` | Disposition des enceintes actives et batterie du Quick Keys en 4 carrés, un par quart entamé (`5.1 ■■■□`). Si ça ne tient pas en 8 caractères ou si la batterie est inconnue : plan braille des enceintes (`⠀⠇⠂⠆⠀5.1`, `⠹⠲⠁5.1.2`). Un appui ouvre la page Infos. |
+| `MUET` | Bascule la sourdine (`♪ OFF` quand le son est coupé). |
 | `BAT` | Batterie du Quick Keys (`BAT 99%`, `BAT!8%` à 15 % ou moins). L’action « Allumer / mettre en veille » reste assignable à une touche. |
-| `Set` | Fait défiler Accueil, Sources, Mode son et Infos, ou bascule une entité Home Assistant (réglage). `RETOUR` ramène à l’accueil. |
+| `Set` | Fait défiler Accueil, Sources, Mode son et Infos, coupe / rétablit le son, ou bascule une entité Home Assistant (réglage). `◄` ramène à l’accueil. |
+| Clic molette | Passe au réglage suivant (sub → volume → centrale), ou coupe / rétablit le son de l’ampli (réglage « Bouton de la molette »). Sur la page Mode son, applique toujours le mode choisi. |
 
 Dans la WebUI, tu peux réaffecter les huit touches, nommer et ordonner les entrées favorites, choisir le pas de la molette, orienter l’OLED et choisir l’affichage du volume (échelle du Denon ou pourcentage) et, séparément, celui du caisson et de la centrale (dB par défaut, ou pourcentage). Caisson et centrale vont de −12 à +12 dB par pas de 0,5 : **50 % correspond à 0 dB**. Le volume général s’arrête au maximum annoncé par le Denon (`Max` et `VolumeLimit`), le même que sa propre page web.
 
 ## Écrans OLED
 
-**Touches toujours visibles.** Le milieu de l’écran n’est pas utilisé (il masquerait les touches). La touche que la molette contrôle montre sa valeur (`►SUB42%`), les deux autres leur valeur en texte (`VOL 51%`). `SON` montre le mode, `SOURCES` la source, `MUET` devient `SON OFF` en sourdine. Le plan braille reprend la grille de la WebUI : caisson en haut, puis avant G / centre / avant D, surround, arrières ; hauteurs sur les côtés.
+**Touches toujours visibles.** Le milieu de l’écran n’est pas utilisé (il masquerait les touches). La touche que la molette contrôle montre sa valeur (`►SUB42%`), les deux autres leur valeur en texte (`VOL 51%`). `SON` montre le mode, `SOURCES` la source, `MUET` devient `♪ OFF` en sourdine, `►` marque la source en cours et `✓ ACTIF` le mode son appliqué. Le plan braille reprend la grille de la WebUI : caisson en haut, puis avant G / centre / avant D, surround, arrières ; hauteurs sur les côtés.
 
 **Anneau.** Couleur selon le niveau réglé par la molette (bleu → cyan → couleur moyenne → ambre → rouge), rouge vif en sourdine, éteint quand le Denon est en veille. Il clignote quand la batterie du Quick Keys passe à 15 % ou moins.
 
@@ -59,7 +60,7 @@ L’écran n’accepte que du texte : ni la bibliothèque ni le pilote Xencelabs
 
 Dans la WebUI, section Configuration : adresse de Home Assistant, entité (ex. `switch.subwoofer`) et jeton d’accès longue durée (profil Home Assistant → Jetons d’accès). Le jeton reste dans la configuration du bridge et n’est jamais renvoyé par l’API ; laisse le champ vide pour le conserver. Ensuite :
 
-- le bouton **Set** (ou une touche) peut basculer l’entité ;
+- un double appui sur `SUB`, le bouton **Set** ou une touche peuvent basculer l’entité ;
 - l’entité peut **suivre l’ampli** : allumée quand le Denon s’allume, éteinte quand il passe en veille, quelle que soit la commande (Quick Keys, télécommande, appli).
 
 ## Installation

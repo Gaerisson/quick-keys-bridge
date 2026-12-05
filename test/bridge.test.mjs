@@ -22,6 +22,8 @@ function setup(input = {}) {
 test('marks the active dial with ► and shows the other levels as text, never braille', () => {
   const { bridge, frame } = setup();
   assert.deepEqual(frame().labels.slice(0, 3), ['►SUB-4', 'VOL-38dB', 'CTR 0dB']);
+  bridge.observeQuickKeys({ radio: 'online', battery: 64 });
+  assert.equal(frame().labels[5], '5.1 ■■■□', 'batterie sur la touche INFOS');
   bridge.selectDial('main');
   assert.deepEqual(frame().labels.slice(0, 2), ['SUB -4dB', '►VOL-38']);
   bridge.turn(1);
@@ -50,7 +52,7 @@ test('the INFOS page lists source, signal, output, mode, levels and battery as p
   bridge.observeQuickKeys({ radio: 'online', battery: 64 });
   bridge.press(5);
   assert.equal(frame().page, 'meters');
-  assert.deepEqual(frame().labels, ['RETOUR', 'SRC PC', 'PCM 5.1', 'OUT 5.1', 'DOLBY', 'SUB 33%', 'VOL 43%', 'BAT 64%']);
+  assert.deepEqual(frame().labels, ['◄', 'SRC PC', 'PCM 5.1', 'OUT 5.1', 'DOLBY', 'SUB 33%', 'VOL 43%', 'BAT 64%']);
   assert.ok(frame().labels.every(label => !/[⠀-⣿]/.test(label)), 'pas de braille');
 });
 
@@ -94,7 +96,7 @@ test('the ring is off in standby, red when muted, and follows the level being se
   bridge.status = { ...bridge.status, audio: { ...bridge.status.audio, mute: true } };
   bridge.selectDial('center');
   assert.equal(frame().color, '#ff2d2d');
-  assert.equal(frame().labels[6], 'SON OFF');
+  assert.equal(frame().labels[6], '♪ OFF');
   bridge.status = { ...bridge.status, state: 'standby' };
   bridge.selectDial('center');
   assert.equal(frame().color, '#000000');
@@ -274,4 +276,41 @@ test('a Home Assistant failure is reported without marking the receiver as unrea
   await bridge.refresh();
   assert.equal(bridge.status.state, 'ready');
   assert.match(bridge.status.message, /Home Assistant/);
+});
+
+test('the wheel button cycles the dial by default, or mutes the amp when configured', async () => {
+  const cycling = setup();
+  cycling.bridge.press(9);
+  assert.match(cycling.frame().labels[1], /^►VOL/);
+  const { bridge, denon } = linked({ wheelButton: 'mute' });
+  await bridge.refresh();
+  bridge.press(9);
+  await bridge.refresh();
+  assert.deepEqual(denon.runs, ['mute']);
+  assert.equal(validateConfig({ url: 'http://avr.local' }).wheelButton, 'dial');
+  assert.throws(() => validateConfig({ url: 'http://avr.local', wheelButton: 'boom' }), /molette/i);
+});
+
+test('a double press on the SUB key toggles the Home Assistant switch', async () => {
+  const ha = { url: 'http://ha.local:8123', token: 'test-token', entity: 'switch.subwoofer' };
+  const { bridge, calls } = linked({ ha });
+  await bridge.refresh();
+  bridge.press(0); bridge.release(0);
+  await bridge.refresh();
+  assert.deepEqual(calls, [], 'un seul appui : rien');
+  bridge.press(0); bridge.release(0);
+  await bridge.refresh();
+  assert.deepEqual(calls, [['switch.subwoofer', 'toggle']]);
+  bridge.press(0); bridge.release(0);
+  await bridge.refresh();
+  assert.equal(calls.length, 1, 'le 3e appui recommence un nouveau double appui');
+});
+
+test('the Set button can mute the amp', async () => {
+  const { bridge, denon } = linked({ setButton: 'mute' });
+  await bridge.refresh();
+  bridge.press(8);
+  await bridge.refresh();
+  assert.deepEqual(denon.runs, ['mute']);
+  assert.equal(bridge.frame.page, 'shortcuts');
 });

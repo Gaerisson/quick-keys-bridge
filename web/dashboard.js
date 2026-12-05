@@ -327,7 +327,7 @@ async function load() {
     form.elements.namedItem('haEntity').value = config.ha?.entity ?? '';
     form.elements.namedItem('haFollowAmp').checked = Boolean(config.ha?.followAmp);
     if (config.ha?.hasToken) form.elements.namedItem('haToken').placeholder = 'Enregistré · laisser vide pour le garder';
-    for (const key of ['url', 'label', 'color', 'step', 'display', 'trimDisplay', 'rotation', 'sleep', 'setButton']) {
+    for (const key of ['url', 'label', 'color', 'step', 'display', 'trimDisplay', 'rotation', 'sleep', 'setButton', 'wheelButton']) {
       if (config[key] !== undefined) form.elements.namedItem(key).value = config[key];
     }
     form.elements.namedItem('invert').checked = Boolean(config.invert);

@@ -41,8 +41,22 @@ export function speakerPlan(channels, size = 'medium') {
   return dots.lines()[0];
 }
 
-/** Touche INFOS : plan moyen + disposition, sinon plan compact + disposition, sinon plan seul. */
-export function infoLabel(channels, layout = '') {
+/** Batterie du Quick Keys en 4 carrés, un par quart entamé (`■■■□` à 64 %). */
+export function batteryGauge(percent) {
+  const filled = Math.max(0, Math.min(4, Math.ceil(percent / 25)));
+  return '■'.repeat(filled) + '□'.repeat(4 - filled);
+}
+
+/**
+ * Touche INFOS : disposition + batterie (`5.1 ■■■□`) quand la batterie est connue et que ça tient ;
+ * sinon plan moyen + disposition, plan compact + disposition, ou plan seul.
+ */
+export function infoLabel(channels, layout = '', battery = null) {
+  if (battery !== null) {
+    const gauge = batteryGauge(battery);
+    const fitting = (layout ? [`${layout} ${gauge}`, `${layout}${gauge}`] : [`BAT ${gauge}`]).find(label => label.length <= 8);
+    if (fitting && (layout || !speakerPlan(channels))) return fitting;
+  }
   const medium = speakerPlan(channels);
   if (!medium) return layout ? `INFO ${layout}`.slice(0, 8) : 'INFOS';
   if (`${medium}${layout}`.length <= 8) return `${medium}${layout}`;
