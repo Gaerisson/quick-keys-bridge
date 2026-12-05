@@ -20,6 +20,7 @@ const BACK = '◄';
 const LOW_BATTERY = 15;
 const SLEEP_CHOICES = [0, 2, 5, 10, 30];
 const SCREEN_OFF_CHOICES = [0, 1, 2, 5, 10, 30];
+const IDLE_OFF_CHOICES = [0, 5, 10, 15, 30, 60];
 const OFF = '#000000';
 const AMBER = '#e9a23b';
 const MUTED = '#ff2d2d';
@@ -76,6 +77,8 @@ export function validateConfig(input) {
   if (!SLEEP_CHOICES.includes(sleep)) throw new Error('Délai de veille du Quick Keys invalide.');
   const screenOff = Number(input.screenOff ?? 2);
   if (!SCREEN_OFF_CHOICES.includes(screenOff)) throw new Error('Délai d’extinction de l’écran invalide.');
+  const idleOff = Number(input.idleOff ?? 0);
+  if (!IDLE_OFF_CHOICES.includes(idleOff)) throw new Error('Délai d’extinction du sub et du Quick Keys invalide.');
   const holdVolume = input.holdVolume === null || input.holdVolume === undefined || input.holdVolume === '' ? null : Number(input.holdVolume);
   if (holdVolume !== null && !(Number.isFinite(holdVolume) && holdVolume >= 0 && holdVolume <= 100)) throw new Error('Volume de référence invalide (0 à 100 %).');
   const ha = validateHomeAssistant(input.ha);
@@ -84,7 +87,7 @@ export function validateConfig(input) {
   const wheelButton = input.wheelButton ?? 'dial';
   if (!['dial', 'mute'].includes(wheelButton)) throw new Error('Action du bouton de la molette invalide.');
   if ((setButton === 'ha_toggle' || buttons.some(button => button.action === 'ha_toggle')) && !ha) throw new Error('Configure Home Assistant (adresse, jeton, entité) avant de lui confier un bouton.');
-  return { url: url.origin, label, color, step, display, trimDisplay, rotation, sleep, screenOff, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, followQuickKeys: input.followQuickKeys !== false, holdVolume, setButton, wheelButton, ha, layoutVersion: 4, buttons };
+  return { url: url.origin, label, color, step, display, trimDisplay, rotation, sleep, screenOff, idleOff, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, followQuickKeys: input.followQuickKeys !== false, holdVolume, setButton, wheelButton, ha, layoutVersion: 4, buttons };
 }
 
 /** Home Assistant optionnel : null si non renseigné, sinon adresse, jeton, entité et suivi de l’ampli. */
@@ -167,6 +170,8 @@ export class Bridge {
   #held = null;
   #lastTap = null;
   #shift = false;
+  #standbySince = null;
+  #idleDone = false;
   #clock;
   #lastTurn = 0;
   #lastActivity = 0;
@@ -278,6 +283,15 @@ export class Bridge {
     else if (!['none', 'battery'].includes(button.action)) this.#queue(button);
   }
 
+  /** Ampli en veille depuis « idleOff » minutes : sub éteint (Home Assistant), Quick Keys mis en veille. */
+  #idleOff(now) {
+    const minutes = this.#config?.idleOff ?? 0;
+    if (!minutes || this.#idleDone || this.#standbySince === null || now - this.#standbySince < minutes * 60_000) return;
+    this.#idleDone = true;
+    if (this.#config.ha) void this.#callHomeAssistant('turn_off');
+    this.#show();
+  }
+
   /** Relâchement d’une touche : met fin à l’appui long. */
   release(key) {
     if (this.#held?.key === key) this.#held = null;
@@ -369,6 +383,7 @@ export class Bridge {
   /** Baisse la luminosité après 30 s sans action (économie de batterie). */
   tick(now = this.#clock()) {
     this.#holdReset(now);
+    this.#idleOff(now);
     if (this.#brightness(now) !== this.frame.brightness || this.#ringColor(now) !== this.frame.color) this.#show();
   }
 
@@ -496,7 +511,7 @@ export class Bridge {
       ];
     }
     if (this.#shift) labels = labels.map(label => label.length < 8 ? ` ${label}` : label);
-    this.frame = { page: this.#page, dial: this.#dial, color, labels, brightness: this.#brightness(), sleep: this.#config?.sleep ?? 5, display: this.#config?.display ?? 'native', trimDisplay: this.#config?.trimDisplay ?? 'db', rotation: this.#config?.rotation ?? 0, modeIndex: this.#modeIndex };
+    this.frame = { page: this.#page, dial: this.#dial, color, labels, brightness: this.#brightness(), sleep: this.#idleDone ? 1 : this.#config?.sleep ?? 5, display: this.#config?.display ?? 'native', trimDisplay: this.#config?.trimDisplay ?? 'db', rotation: this.#config?.rotation ?? 0, modeIndex: this.#modeIndex };
     this.#render(this.frame);
   }
 
@@ -520,6 +535,7 @@ export class Bridge {
       this.#nextAudio = 0;
       const wasReady = this.status.state === 'ready';
       this.status = emptyStatus('standby', this.#haError);
+      this.#standbySince ??= this.#clock();
       this.#show();
       if (wasReady && this.#config?.ha?.followAmp) void this.#callHomeAssistant('turn_off');
       return;
@@ -542,6 +558,8 @@ export class Bridge {
     const levels = turning && this.status.state === 'ready' ? { value: this.status.value, main: this.status.main, center: this.status.center } : { value, main, center };
     const channels = audio && { ...audio, inputLayout: channelLayout(audio.input), outputLayout: channelLayout(audio.speakers) };
     const wasStandby = this.status.state === 'standby';
+    this.#standbySince = null;
+    this.#idleDone = false;
     this.status = { state: 'ready', message: this.#haError || (audio ? '' : 'Informations du signal momentanément indisponibles.'), ...levels, audio: channels, modes, sources };
     this.#show();
     if (wasStandby && this.#config?.ha?.followAmp) void this.#callHomeAssistant('turn_on');

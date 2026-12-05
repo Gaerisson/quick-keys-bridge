@@ -357,3 +357,26 @@ test('turns the screen off after a quiet while; the first touch only wakes it an
   assert.equal(setup({ screenOff: 0 }).frame().brightness, 'full');
   assert.throws(() => validateConfig({ url: 'http://avr.local', screenOff: 3 }), /écran/i);
 });
+
+test('after the receiver has been in standby for a while, switches the sub off and lets the Quick Keys sleep', async () => {
+  let now = 1_000_000;
+  const denon = fakeDenon(false);
+  const calls = [];
+  const ha = { url: 'http://ha.local:8123', token: 'test-token', entity: 'switch.subwoofer' };
+  const bridge = new Bridge(() => {}, () => now, () => denon, async (config, service) => { calls.push(service); });
+  bridge.configure(validateConfig({ url: 'http://avr.local', sleep: 0, idleOff: 10, ha }));
+  await bridge.refresh();
+  assert.equal(bridge.frame.sleep, 0);
+  now += 9 * 60_000; bridge.tick(); await bridge.refresh();
+  assert.deepEqual(calls, []);
+  now += 61_000; bridge.tick(); await bridge.refresh();
+  assert.deepEqual(calls, ['turn_off'], 'sub éteint une seule fois');
+  assert.equal(bridge.frame.sleep, 1, 'le Quick Keys s’endort au bout d’une minute');
+  now += 60_000; bridge.tick(); await bridge.refresh();
+  assert.deepEqual(calls, ['turn_off']);
+  denon.power = true;
+  await bridge.refresh();
+  assert.equal(bridge.frame.sleep, 0, 'ampli rallumé : veille du Quick Keys d’origine');
+  assert.equal(validateConfig({ url: 'http://avr.local' }).idleOff, 0, 'désactivé par défaut');
+  assert.throws(() => validateConfig({ url: 'http://avr.local', idleOff: 7 }), /extinction/i);
+});

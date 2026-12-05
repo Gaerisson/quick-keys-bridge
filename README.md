@@ -37,6 +37,8 @@ Dans la WebUI, tu peux réaffecter les huit touches, nommer et ordonner les entr
 
 **Repères.** `►` devant = ce que la molette change (réglage actif, mode son proposé). `✓` devant = ce qui est en cours sur l’ampli (source, mode son). Sans repère = info ou bouton. Menu son : `►MCH ST.` à gauche avec `CLIC OK` (ou `✓ ACTIF`), mode en cours `✓DOLBY` et sortie `OUT 5.1` à droite. Le plan braille reprend la grille de la WebUI : caisson en haut, puis avant G / centre / avant D, surround, arrières ; hauteurs sur les côtés.
 
+**Extinction après veille de l’ampli** (désactivée par défaut). Quand l’ampli reste en veille le temps choisi (5 min à 1 h), le bridge éteint le sub via Home Assistant et règle la veille du Quick Keys sur 1 min. Réveiller le Quick Keys rallume l’ampli si « suivre le Quick Keys » est actif ; ampli rallumé, le délai de veille d’origine revient.
+
 **Anti-marquage de l’OLED.** L’écran baisse après 30 s et s’éteint après 2 min sans geste (réglage « Écran éteint après » : jamais, 1 à 30 min). Le premier appui ou cran de molette ne fait que le rallumer ; à chaque réveil, le texte se décale d’un cran une fois sur deux pour ne pas user toujours les mêmes pixels. L’anneau de la molette reste allumé pendant ce temps : il montre que tout est actif. L’écran ne gère que du texte : pas de vrai décalage au pixel.
 
 **Anneau.** Couleur selon le niveau réglé par la molette (bleu → cyan → couleur moyenne → ambre → rouge), rouge vif en sourdine, éteint quand le Denon est en veille. Il clignote quand la batterie du Quick Keys passe à 15 % ou moins.
