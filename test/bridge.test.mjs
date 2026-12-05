@@ -23,7 +23,7 @@ test('marks the active dial with ► and shows the other levels as text, never b
   const { bridge, frame } = setup();
   assert.deepEqual(frame().labels.slice(0, 3), ['►SUB-4', 'VOL-38dB', 'CTR 0dB']);
   bridge.observeQuickKeys({ radio: 'online', battery: 64 });
-  assert.equal(frame().labels[5], '5.1 ■■■□', 'batterie sur la touche INFOS');
+  assert.equal(frame().labels[5], '⠀⠇⠂⠆⠀5.1', 'INFOS : plan braille, sans batterie');
   bridge.selectDial('main');
   assert.deepEqual(frame().labels.slice(0, 2), ['SUB -4dB', '►VOL-38']);
   bridge.turn(1);
@@ -313,4 +313,47 @@ test('the Set button can mute the amp', async () => {
   await bridge.refresh();
   assert.deepEqual(denon.runs, ['mute']);
   assert.equal(bridge.frame.page, 'shortcuts');
+});
+
+test('the sound page marks the wheel choice with ► and the running mode with ✓, without filler text', () => {
+  const { bridge, frame } = setup();
+  bridge.status = { ...bridge.status, modes: [
+    { index: 1, name: 'Multi Ch Stereo', label: 'MCH ST.', selected: false },
+    { index: 2, name: 'Dolby Surround', label: 'DOLBY', selected: true },
+  ] };
+  bridge.selectPage('sound');
+  assert.deepEqual(frame().labels, ['◄', '►MCH ST.', 'CLIC OK', '', '✓DOLBY', 'OUT 5.1', '', '']);
+  bridge.turn(1);
+  assert.deepEqual(frame().labels, ['◄', '►DOLBY', '✓ ACTIF', '', '', 'OUT 5.1', '', '']);
+});
+
+test('the INFOS key warns about a low Quick Keys battery instead of the speaker plan', () => {
+  const { bridge, frame } = setup();
+  bridge.observeQuickKeys({ radio: 'online', battery: 40 });
+  assert.equal(frame().labels[5], '⠀⠇⠂⠆⠀5.1');
+  bridge.observeQuickKeys({ radio: 'online', battery: 12 });
+  assert.equal(frame().labels[5], 'BAT!12%');
+});
+
+test('turns the screen off after a quiet while; the first touch only wakes it and shifts the labels', () => {
+  const { bridge, advance, frame } = setup({ screenOff: 2 });
+  const before = frame().labels;
+  advance(119_000);
+  assert.equal(frame().brightness, 'low');
+  const ring = frame().color;
+  advance(2_000);
+  assert.equal(frame().brightness, 'off');
+  assert.ok(ring !== '#000000' && frame().color === ring, 'l’anneau reste allumé quand l’écran dort');
+  bridge.turn(1);
+  assert.equal(frame().brightness, 'full');
+  assert.equal(frame().dial, 'sub');
+  assert.equal(bridge.status.value, -4, 'le réveil ne change pas le niveau');
+  assert.deepEqual(frame().labels, before.map(label => label.length < 8 ? ` ${label}` : label), 'texte décalé d’un cran');
+  advance(121_000);
+  bridge.press(1);
+  assert.equal(frame().dial, 'sub', 'l’appui de réveil ne sélectionne rien');
+  assert.deepEqual(frame().labels, before, 'retour à la position d’origine');
+  assert.equal(validateConfig({ url: 'http://avr.local' }).screenOff, 2);
+  assert.equal(setup({ screenOff: 0 }).frame().brightness, 'full');
+  assert.throws(() => validateConfig({ url: 'http://avr.local', screenOff: 3 }), /écran/i);
 });

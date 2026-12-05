@@ -139,7 +139,7 @@ test('configures the receiver and turns physical callbacks into bounded commands
     press(0);
     press(8);
     const sources = (await read()).frame;
-    assert.deepEqual(sources.labels, ['◄', '►PC', 'TV']);
+    assert.deepEqual(sources.labels, ['◄', '✓PC', 'TV']);
     press(2);
     await until(({ frame }) => frame.page === 'shortcuts' && commands.length);
     assert.equal(commands.shift(), '<Source zone="1" index="6"></Source>');

@@ -19,6 +19,7 @@ const DOUBLE_MS = 400;
 const BACK = '◄';
 const LOW_BATTERY = 15;
 const SLEEP_CHOICES = [0, 2, 5, 10, 30];
+const SCREEN_OFF_CHOICES = [0, 1, 2, 5, 10, 30];
 const OFF = '#000000';
 const AMBER = '#e9a23b';
 const MUTED = '#ff2d2d';
@@ -73,6 +74,8 @@ export function validateConfig(input) {
   });
   const sleep = Number(input.sleep ?? 5);
   if (!SLEEP_CHOICES.includes(sleep)) throw new Error('Délai de veille du Quick Keys invalide.');
+  const screenOff = Number(input.screenOff ?? 2);
+  if (!SCREEN_OFF_CHOICES.includes(screenOff)) throw new Error('Délai d’extinction de l’écran invalide.');
   const holdVolume = input.holdVolume === null || input.holdVolume === undefined || input.holdVolume === '' ? null : Number(input.holdVolume);
   if (holdVolume !== null && !(Number.isFinite(holdVolume) && holdVolume >= 0 && holdVolume <= 100)) throw new Error('Volume de référence invalide (0 à 100 %).');
   const ha = validateHomeAssistant(input.ha);
@@ -81,7 +84,7 @@ export function validateConfig(input) {
   const wheelButton = input.wheelButton ?? 'dial';
   if (!['dial', 'mute'].includes(wheelButton)) throw new Error('Action du bouton de la molette invalide.');
   if ((setButton === 'ha_toggle' || buttons.some(button => button.action === 'ha_toggle')) && !ha) throw new Error('Configure Home Assistant (adresse, jeton, entité) avant de lui confier un bouton.');
-  return { url: url.origin, label, color, step, display, trimDisplay, rotation, sleep, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, followQuickKeys: input.followQuickKeys !== false, holdVolume, setButton, wheelButton, ha, layoutVersion: 4, buttons };
+  return { url: url.origin, label, color, step, display, trimDisplay, rotation, sleep, screenOff, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, followQuickKeys: input.followQuickKeys !== false, holdVolume, setButton, wheelButton, ha, layoutVersion: 4, buttons };
 }
 
 /** Home Assistant optionnel : null si non renseigné, sinon adresse, jeton, entité et suivi de l’ampli. */
@@ -163,6 +166,7 @@ export class Bridge {
   #modeIndex = null;
   #held = null;
   #lastTap = null;
+  #shift = false;
   #clock;
   #lastTurn = 0;
   #lastActivity = 0;
@@ -189,6 +193,7 @@ export class Bridge {
 
   turn(direction) {
     if (direction !== 1 && direction !== -1) return;
+    if (this.#wake()) return;
     const now = this.#clock();
     const step = direction * (this.#config?.invert ? -1 : 1);
     this.#lastActivity = now;
@@ -216,7 +221,20 @@ export class Bridge {
     this.#show();
   }
 
+  /**
+   * Écran éteint : le premier geste ne fait que le rallumer, et décale le texte d’un cran
+   * (une fois sur deux) pour limiter le marquage de l’OLED.
+   */
+  #wake() {
+    if (this.frame.brightness !== 'off') return false;
+    this.#lastActivity = this.#clock();
+    this.#shift = !this.#shift;
+    this.#show();
+    return true;
+  }
+
   press(key) {
+    if (this.#wake()) return;
     this.#lastActivity = this.#clock();
     this.#held = { key, at: this.#lastActivity, done: false };
     if (key === 8) {
@@ -372,6 +390,8 @@ export class Bridge {
   }
 
   #brightness(now = this.#clock()) {
+    const off = (this.#config?.screenOff ?? 0) * 60_000;
+    if (off && now - this.#lastActivity >= off) return 'off';
     return this.status.state === 'ready' && now - this.#lastActivity < DIM_MS ? 'full' : 'low';
   }
 
@@ -418,7 +438,8 @@ export class Bridge {
     const audio = this.status.audio;
     if (action === 'sound_menu' && audio?.sound) return modeLabel(audio.sound);
     if (action === 'source_menu' && audio?.source) return `SRC ${this.#sourceLabel(audio.source)}`.slice(0, 8);
-    if (action === 'show_info' && audio) return infoLabel(audio.speakers, audio.outputLayout || channelLayout(audio.speakers), this.#quickKeys.battery);
+    if (action === 'show_info' && this.#quickKeys.battery !== null && this.#quickKeys.battery <= LOW_BATTERY) return `BAT!${this.#quickKeys.battery}%`;
+    if (action === 'show_info' && audio) return infoLabel(audio.speakers, audio.outputLayout || channelLayout(audio.speakers));
     if (action === 'mute' && this.status.audio?.mute) return '♪ OFF';
     return fallback[action] ?? '';
   }
@@ -442,7 +463,7 @@ export class Bridge {
       if (!labels[1]) labels[1] = value === null ? 'INDISPO' : formatLevel(trimLevel(value), this.#unit('sub'));
     } else if (this.#page === 'sources') {
       const sourceOptions = this.#sourceOptions();
-      labels = [BACK, ...sourceOptions.map(source => `${source.selected ? '►' : ''}${source.label ?? source.name}`.slice(0, 8))];
+      labels = [BACK, ...sourceOptions.map(source => `${source.selected ? '✓' : ''}${source.label ?? source.name}`.slice(0, 8))];
       if (!sourceOptions.length) labels.push('INDISPO');
     } else if (this.#page === 'meters') {
       // Infos en texte : source, signal reçu, sortie, mode, niveaux, batterie.
@@ -462,11 +483,19 @@ export class Bridge {
       const selected = modes.find(mode => mode.index === this.#modeIndex);
       const current = modes.find(mode => mode.selected);
       const layout = channelLayout(audio?.speakers);
-      labels = [BACK, 'MODE SON', selected?.label ?? (state === 'ready' ? 'INDISPO' : 'VEILLE')];
-      if (layout) labels.push(`OUT ${layout}`.slice(0, 8));
-      if (current && current.index !== selected?.index) labels.push('ACTUEL', current.label);
-      if (selected) labels.push('MOLETTE', selected.selected ? '✓ ACTIF' : 'CLIC OK');
+      // ► = choix de la molette, ✓ = mode en cours sur l’ampli ; colonne de droite pour les infos.
+      labels = [
+        BACK,
+        selected ? `►${selected.label}`.slice(0, 8) : (state === 'ready' ? 'INDISPO' : 'VEILLE'),
+        selected ? (selected.selected ? '✓ ACTIF' : 'CLIC OK') : '',
+        '',
+        current && current.index !== selected?.index ? `✓${current.label}`.slice(0, 8) : '',
+        layout ? `OUT ${layout}`.slice(0, 8) : '',
+        '',
+        '',
+      ];
     }
+    if (this.#shift) labels = labels.map(label => label.length < 8 ? ` ${label}` : label);
     this.frame = { page: this.#page, dial: this.#dial, color, labels, brightness: this.#brightness(), sleep: this.#config?.sleep ?? 5, display: this.#config?.display ?? 'native', trimDisplay: this.#config?.trimDisplay ?? 'db', rotation: this.#config?.rotation ?? 0, modeIndex: this.#modeIndex };
     this.#render(this.frame);
   }

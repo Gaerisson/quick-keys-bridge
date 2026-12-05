@@ -165,6 +165,7 @@ function showFrame(frame) {
   for (const button of dialButtons) button.setAttribute('aria-pressed', String(button.dataset.dial === frame.dial));
   byId('page-hint').textContent = pageHints[frame.page] ?? 'La touche active montre la valeur, les autres une jauge. INFOS dessine les enceintes actives. Set fait défiler les pages.';
   oled.toggleAttribute('data-dim', frame.brightness === 'low');
+  oled.toggleAttribute('data-off', frame.brightness === 'off');
   oled.replaceChildren(...Array.from({ length: 8 }, (_, i) => {
     const cell = el('span', frame.labels?.[i] || '');
     if (glyphPattern.test(frame.labels?.[i] || '')) cell.className = 'glyphs';
@@ -327,7 +328,7 @@ async function load() {
     form.elements.namedItem('haEntity').value = config.ha?.entity ?? '';
     form.elements.namedItem('haFollowAmp').checked = Boolean(config.ha?.followAmp);
     if (config.ha?.hasToken) form.elements.namedItem('haToken').placeholder = 'Enregistré · laisser vide pour le garder';
-    for (const key of ['url', 'label', 'color', 'step', 'display', 'trimDisplay', 'rotation', 'sleep', 'setButton', 'wheelButton']) {
+    for (const key of ['url', 'label', 'color', 'step', 'display', 'trimDisplay', 'rotation', 'sleep', 'setButton', 'wheelButton', 'screenOff']) {
       if (config[key] !== undefined) form.elements.namedItem(key).value = config[key];
     }
     form.elements.namedItem('invert').checked = Boolean(config.invert);

@@ -103,7 +103,7 @@ function driver() {
 const offlineMessage = 'Quick Keys appairé hors ligne : allume-le ou rapproche-le du dongle.';
 
 // Bandeau renvoyé avant sa fin (255 s au plus) pour rester affiché en permanence.
-const BRIGHTNESS = { low: 1, full: 3 };
+const BRIGHTNESS = { off: 0, low: 1, full: 3 };
 
 export function connectHardware(onTurn, onPress, { adapter, scanMs = 900, statusMs = 5000, wakeMs = 1000 } = {}) {
   let desired;

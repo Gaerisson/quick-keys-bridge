@@ -23,7 +23,7 @@ Le bridge tourne sur un hôte Docker Linux et communique directement avec le Den
 | `SUB`, `VOL`, `CTR` | Assigne la molette au caisson, au volume principal ou à la centrale. `►` indique le réglage actif ; un **appui long** remet ce réglage à sa référence (sub et centrale à 0 dB, volume au « volume de référence » de la WebUI). Un **double appui sur `SUB`** bascule l’entité Home Assistant (alimentation du caisson), si elle est configurée. |
 | `SON` | Montre le mode son actuel (`DOLBY`, `MCH ST.`…). Parcourt les modes annoncés par le Denon, en commençant par Stéréo et les modes multicanaux usuels. Clique sur la molette pour appliquer. |
 | `SOURCES` | Montre la source actuelle (`SRC PC`). Choisit une entrée favorite. Appuie sur la touche en face de son nom. |
-| `INFOS` | Disposition des enceintes actives et batterie du Quick Keys en 4 carrés, un par quart entamé (`5.1 ■■■□`). Si ça ne tient pas en 8 caractères ou si la batterie est inconnue : plan braille des enceintes (`⠀⠇⠂⠆⠀5.1`, `⠹⠲⠁5.1.2`). Un appui ouvre la page Infos. |
+| `INFOS` | Dessine les enceintes actives en braille, un point par enceinte, avec le format (`⠀⠇⠂⠆⠀5.1`, ou `⠹⠲⠁5.1.2` en version compacte). Affiche `BAT!12%` quand la batterie du Quick Keys passe à 15 % ou moins. Un appui ouvre la page Infos. |
 | `MUET` | Bascule la sourdine (`♪ OFF` quand le son est coupé). |
 | `BAT` | Batterie du Quick Keys (`BAT 99%`, `BAT!8%` à 15 % ou moins). L’action « Allumer / mettre en veille » reste assignable à une touche. |
 | `Set` | Fait défiler Accueil, Sources, Mode son et Infos, coupe / rétablit le son, ou bascule une entité Home Assistant (réglage). `◄` ramène à l’accueil. |
@@ -33,7 +33,11 @@ Dans la WebUI, tu peux réaffecter les huit touches, nommer et ordonner les entr
 
 ## Écrans OLED
 
-**Touches toujours visibles.** Le milieu de l’écran n’est pas utilisé (il masquerait les touches). La touche que la molette contrôle montre sa valeur (`►SUB42%`), les deux autres leur valeur en texte (`VOL 51%`). `SON` montre le mode, `SOURCES` la source, `MUET` devient `♪ OFF` en sourdine, `►` marque la source en cours et `✓ ACTIF` le mode son appliqué. Le plan braille reprend la grille de la WebUI : caisson en haut, puis avant G / centre / avant D, surround, arrières ; hauteurs sur les côtés.
+**Touches toujours visibles.** Le milieu de l’écran n’est pas utilisé (il masquerait les touches). La touche que la molette contrôle montre sa valeur (`►SUB42%`), les deux autres leur valeur en texte (`VOL 51%`). `SON` montre le mode, `SOURCES` la source, `MUET` devient `♪ OFF` en sourdine.
+
+**Repères.** `►` devant = ce que la molette change (réglage actif, mode son proposé). `✓` devant = ce qui est en cours sur l’ampli (source, mode son). Sans repère = info ou bouton. Menu son : `►MCH ST.` à gauche avec `CLIC OK` (ou `✓ ACTIF`), mode en cours `✓DOLBY` et sortie `OUT 5.1` à droite. Le plan braille reprend la grille de la WebUI : caisson en haut, puis avant G / centre / avant D, surround, arrières ; hauteurs sur les côtés.
+
+**Anti-marquage de l’OLED.** L’écran baisse après 30 s et s’éteint après 2 min sans geste (réglage « Écran éteint après » : jamais, 1 à 30 min). Le premier appui ou cran de molette ne fait que le rallumer ; à chaque réveil, le texte se décale d’un cran une fois sur deux pour ne pas user toujours les mêmes pixels. L’anneau de la molette reste allumé pendant ce temps : il montre que tout est actif. L’écran ne gère que du texte : pas de vrai décalage au pixel.
 
 **Anneau.** Couleur selon le niveau réglé par la molette (bleu → cyan → couleur moyenne → ambre → rouge), rouge vif en sourdine, éteint quand le Denon est en veille. Il clignote quand la batterie du Quick Keys passe à 15 % ou moins.
 
