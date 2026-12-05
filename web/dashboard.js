@@ -11,6 +11,7 @@ const favoriteRows = [];
 let currentSources = [];
 let sourceSignature;
 const levelText = (value) => value.toLocaleString('fr-FR').replace('-', '−');
+const trimText = (value) => `${value > 0 ? '+' : ''}${levelText(value)}`;
 const relativePercent = (value, min, max) => Math.max(0, Math.min(100, Math.round(100 * (value - min) / (max - min))));
 const labels = { unconfigured: 'à configurer', connecting: 'connexion', ready: 'connecté', standby: 'en veille', searching: 'en attente', disabled: 'USB désactivé', error: 'erreur', pairing: 'appairage' };
 const linkNames = { online: 'en ligne', offline: 'appairé, hors ligne', lost: 'liaison perdue' };
@@ -251,8 +252,9 @@ async function refresh() {
     syncSources(denon.sources);
     byId('receiver-message').textContent = denon.message;
     byId('device-message').textContent = hardware.message;
-    const percent = frame.display === 'percent';
-    byId('sub').textContent = denon.value === null ? '—' : levelText(percent ? relativePercent(denon.value, -12, 12) : denon.value);
+    const percent = frame.trimDisplay === 'percent';
+    const mainPercent = frame.display === 'percent';
+    byId('sub').textContent = denon.value === null ? '—' : percent ? levelText(relativePercent(denon.value, -12, 12)) : trimText(denon.value);
     byId('sub-unit').textContent = percent ? '%' : 'dB';
     const scale = percent ? ['0', '25', '50', '75', '100'] : ['−12', '−6', '0', '+6', '+12'];
     for (const [i, mark] of [...byId('scale-ticks').children].entries()) mark.textContent = scale[i];
@@ -260,9 +262,9 @@ async function refresh() {
     meter.hidden = denon.value === null;
     if (!meter.hidden) meter.value = denon.value;
     const main = denon.main;
-    const mainText = main && (percent ? `${relativePercent(main.value, main.min, main.max)} %` : `${levelText(main.value + main.offset)}${main.unit ? ` ${main.unit}` : ''}`);
+    const mainText = main && (mainPercent ? `${relativePercent(main.value, main.min, main.max)} %` : `${levelText(main.value + main.offset)}${main.unit ? ` ${main.unit}` : ''}`);
     byId('volume').textContent = denon.audio?.mute ? 'Sourdine' : (mainText || denon.audio?.volume || '—');
-    byId('center').textContent = denon.center == null ? '—' : (percent ? `${relativePercent(denon.center, -12, 12)} %` : `${levelText(denon.center)} dB`);
+    byId('center').textContent = denon.center == null ? '—' : (percent ? `${relativePercent(denon.center, -12, 12)} %` : `${trimText(denon.center)} dB`);
     for (const key of ['source', 'sound']) byId(key).textContent = denon.audio?.[key] || '—';
     showRoom(denon.audio?.speakers, denon.audio?.outputLayout);
     showInput(denon.audio?.input, denon.audio?.inputLayout, denon.audio?.inputText, denon.audio?.signal);
@@ -325,7 +327,7 @@ async function load() {
     form.elements.namedItem('haEntity').value = config.ha?.entity ?? '';
     form.elements.namedItem('haFollowAmp').checked = Boolean(config.ha?.followAmp);
     if (config.ha?.hasToken) form.elements.namedItem('haToken').placeholder = 'Enregistré · laisser vide pour le garder';
-    for (const key of ['url', 'label', 'color', 'step', 'display', 'rotation', 'sleep', 'setButton']) {
+    for (const key of ['url', 'label', 'color', 'step', 'display', 'trimDisplay', 'rotation', 'sleep', 'setButton']) {
       if (config[key] !== undefined) form.elements.namedItem(key).value = config[key];
     }
     form.elements.namedItem('invert').checked = Boolean(config.invert);

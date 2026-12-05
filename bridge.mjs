@@ -39,6 +39,8 @@ export function validateConfig(input) {
   if (![0.5, 1, 2].includes(step)) throw new Error('Pas de la molette invalide.');
   const display = input.display ?? 'native';
   if (!['native', 'percent'].includes(display)) throw new Error('Unité d’affichage invalide.');
+  const trimDisplay = input.trimDisplay ?? 'db';
+  if (!['db', 'percent'].includes(trimDisplay)) throw new Error('Unité du sub et de la centrale invalide.');
   const rotation = Number(input.rotation ?? 0);
   if (![0, 90, 180, 270].includes(rotation)) throw new Error('Orientation OLED invalide.');
   const favorites = input.favorites ?? [{ index: 4, label: 'PC' }, { index: 6, label: 'TV' }];
@@ -74,7 +76,7 @@ export function validateConfig(input) {
   const setButton = input.setButton ?? 'pages';
   if (!['pages', 'ha_toggle'].includes(setButton)) throw new Error('Action du bouton Set invalide.');
   if ((setButton === 'ha_toggle' || buttons.some(button => button.action === 'ha_toggle')) && !ha) throw new Error('Configure Home Assistant (adresse, jeton, entité) avant de lui confier un bouton.');
-  return { url: url.origin, label, color, step, display, rotation, sleep, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, followQuickKeys: input.followQuickKeys !== false, holdVolume, setButton, ha, layoutVersion: 4, buttons };
+  return { url: url.origin, label, color, step, display, trimDisplay, rotation, sleep, favorites: sources, levelColors: input.levelColors !== false, invert: input.invert === true, followQuickKeys: input.followQuickKeys !== false, holdVolume, setButton, ha, layoutVersion: 4, buttons };
 }
 
 /** Home Assistant optionnel : null si non renseigné, sinon adresse, jeton, entité et suivi de l’ampli. */
@@ -102,7 +104,10 @@ export function formatLevel(level, display = 'native', unit = true) {
     const percent = Math.max(0, Math.min(100, Math.round(100 * (level.value - level.min) / (level.max - level.min))));
     return `${percent}${unit ? '%' : ''}`;
   }
-  return `${level.value + level.offset}${unit && level.unit ? ` ${level.unit}` : ''}`;
+  const value = level.value + level.offset;
+  // Niveaux signés (sub, centrale : −12…+12 dB) : « + » devant une valeur positive.
+  const sign = level.min < 0 && value > 0 ? '+' : '';
+  return `${sign}${value}${unit && level.unit ? ` ${level.unit}` : ''}`;
 }
 
 /** Couleur de l’anneau selon la position du niveau (mêmes seuils que l’ancien code du sub : -8, -3, +2, +7 dB). */
@@ -355,6 +360,12 @@ export class Bridge {
     return this.status.state === 'ready' && now - this.#lastActivity < DIM_MS ? 'full' : 'low';
   }
 
+  /** Unité d’affichage : volume selon « display », sub et centrale en dB ou en %. */
+  #unit(target) {
+    if (target === 'main') return this.#config?.display ?? 'native';
+    return this.#config?.trimDisplay === 'percent' ? 'percent' : 'native';
+  }
+
   #level(target) {
     if (target === 'main') return this.status.main;
     return trimLevel(target === 'center' ? this.status.center : this.status.value);
@@ -376,10 +387,11 @@ export class Bridge {
     if (action.startsWith('dial_')) {
       const target = action.slice(5);
       const level = this.#level(target);
-      if (target !== this.#dial) return fitLevel(dialNames[target], level, this.#config.display);
+      const display = this.#unit(target);
+      if (target !== this.#dial) return fitLevel(dialNames[target], level, display);
       // Touche de la molette active : repère « ► », qui saute s’il manque de place.
       if (!level) return `►${dialNames[target]}`;
-      const value = formatLevel(level, this.#config.display, this.#config.display === 'percent');
+      const value = formatLevel(level, display, display === 'percent');
       return [`►${dialNames[target]}${value}`, `${dialNames[target]}${value}`].find(text => text.length <= 8) ?? `${dialNames[target]}${value}`.slice(0, 8);
     }
     if (action === 'power') return this.status.state === 'ready' ? 'VEILLE' : 'ALLUMER';
@@ -412,14 +424,13 @@ export class Bridge {
     if (this.#page === 'shortcuts') {
       labels = this.#config?.buttons.map(button => this.#shortcutLabel(button)) ?? ['SUB', 'A CONFIG'];
       if (!labels[0]) labels[0] = this.#config?.label ?? 'SUB';
-      if (!labels[1]) labels[1] = value === null ? 'INDISPO' : formatLevel(trimLevel(value), this.#config?.display);
+      if (!labels[1]) labels[1] = value === null ? 'INDISPO' : formatLevel(trimLevel(value), this.#unit('sub'));
     } else if (this.#page === 'sources') {
       const sourceOptions = this.#sourceOptions();
       labels = ['RETOUR', ...sourceOptions.map(source => `${source.selected ? '>' : ''}${source.label ?? source.name}`.slice(0, 8))];
       if (!sourceOptions.length) labels.push('INDISPO');
     } else if (this.#page === 'meters') {
       // Infos en texte : source, signal reçu, sortie, mode, niveaux, batterie.
-      const display = this.#config?.display ?? 'native';
       const battery = this.#quickKeys.battery;
       const output = audio?.outputLayout || channelLayout(audio?.speakers);
       labels = [
@@ -428,8 +439,8 @@ export class Bridge {
         signalLabel(audio?.signal, audio?.inputLayout) || 'IN —',
         output ? `OUT ${output}`.slice(0, 8) : 'OUT —',
         audio?.sound ? modeLabel(audio.sound) : 'MODE —',
-        fitLevel('SUB', trimLevel(value), display),
-        fitLevel('VOL', this.status.main, display),
+        fitLevel('SUB', trimLevel(value), this.#unit('sub')),
+        fitLevel('VOL', this.status.main, this.#unit('main')),
         battery === null ? 'BAT —' : `BAT ${battery}%`,
       ];
     } else {
@@ -441,7 +452,7 @@ export class Bridge {
       if (current && current.index !== selected?.index) labels.push('ACTUEL', current.label);
       if (selected) labels.push('MOLETTE', selected.selected ? 'ACTIF' : 'CLIC OK');
     }
-    this.frame = { page: this.#page, dial: this.#dial, color, labels, brightness: this.#brightness(), sleep: this.#config?.sleep ?? 5, display: this.#config?.display ?? 'native', rotation: this.#config?.rotation ?? 0, modeIndex: this.#modeIndex };
+    this.frame = { page: this.#page, dial: this.#dial, color, labels, brightness: this.#brightness(), sleep: this.#config?.sleep ?? 5, display: this.#config?.display ?? 'native', trimDisplay: this.#config?.trimDisplay ?? 'db', rotation: this.#config?.rotation ?? 0, modeIndex: this.#modeIndex };
     this.#render(this.frame);
   }
 

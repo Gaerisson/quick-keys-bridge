@@ -28,7 +28,7 @@ Le bridge tourne sur un hôte Docker Linux et communique directement avec le Den
 | `BAT` | Batterie du Quick Keys (`BAT 99%`, `BAT!8%` à 15 % ou moins). L’action « Allumer / mettre en veille » reste assignable à une touche. |
 | `Set` | Fait défiler Accueil, Sources, Mode son et Infos, ou bascule une entité Home Assistant (réglage). `RETOUR` ramène à l’accueil. |
 
-Dans la WebUI, tu peux réaffecter les huit touches, nommer et ordonner les entrées favorites, choisir le pas de la molette, orienter l’OLED et sélectionner l’affichage natif ou en pourcentage. Le niveau général respecte la limite du Denon. Pour le caisson et la centrale, **50 % correspond à 0 dB**.
+Dans la WebUI, tu peux réaffecter les huit touches, nommer et ordonner les entrées favorites, choisir le pas de la molette, orienter l’OLED et choisir l’affichage du volume (échelle du Denon ou pourcentage) et, séparément, celui du caisson et de la centrale (dB par défaut, ou pourcentage). Caisson et centrale vont de −12 à +12 dB par pas de 0,5 : **50 % correspond à 0 dB**. Le volume général s’arrête au maximum annoncé par le Denon (`Max` et `VolumeLimit`), le même que sa propre page web.
 
 ## Écrans OLED
 

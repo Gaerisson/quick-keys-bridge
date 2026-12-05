@@ -26,13 +26,26 @@ test('marks the active dial with ► and shows the other levels as text, never b
   assert.deepEqual(frame().labels.slice(0, 2), ['SUB -4dB', '►VOL-38']);
   bridge.turn(1);
   assert.equal(frame().labels[1], 'VOL-37.5');
-  const percent = setup({ display: 'percent' });
+  const percent = setup({ display: 'percent', trimDisplay: 'percent' });
   assert.deepEqual(percent.frame().labels.slice(0, 3), ['►SUB33%', 'VOL 43%', 'CTR 50%']);
   assert.equal('middle' in frame(), false);
 });
 
+test('sub and centre can stay in dB while the volume shows a percentage', () => {
+  const { bridge, frame } = setup({ display: 'percent', trimDisplay: 'db' });
+  assert.deepEqual(frame().labels.slice(0, 3), ['►SUB-4', 'VOL 43%', 'CTR 0dB']);
+  assert.equal(frame().trimDisplay, 'db');
+  bridge.status = { ...bridge.status, center: 2 };
+  bridge.selectDial('sub');
+  assert.equal(frame().labels[2], 'CTR +2dB', 'signe + sur les niveaux positifs');
+  bridge.press(5);
+  assert.deepEqual(frame().labels.slice(5, 7), ['SUB -4dB', 'VOL 43%']);
+  assert.equal(validateConfig({ url: 'http://avr.local' }).trimDisplay, 'db', 'dB par défaut');
+  assert.throws(() => validateConfig({ url: 'http://avr.local', trimDisplay: 'x' }), /unité/i);
+});
+
 test('the INFOS page lists source, signal, output, mode, levels and battery as plain text', () => {
-  const { bridge, frame } = setup({ display: 'percent' });
+  const { bridge, frame } = setup({ display: 'percent', trimDisplay: 'percent' });
   bridge.status = { ...bridge.status, audio: { ...bridge.status.audio, signal: 'PCM', inputLayout: '5.1' } };
   bridge.observeQuickKeys({ radio: 'online', battery: 64 });
   bridge.press(5);
